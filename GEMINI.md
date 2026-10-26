@@ -124,3 +124,10 @@ Mọi bài toán phát triển tính năng, viết tool hoặc tái cấu trúc 
              xaml_str = xaml_str[1:]
          `
       2. **Tầng File XAML:** Luôn lưu file .xaml ở chuẩn **UTF-8 No BOM** và kết thúc chính xác tại thẻ </Window>, tuyệt đối không để ký tự lạ hay khoảng trắng rác sau thẻ đóng.
+
+13. **Xử lý Assembly Trùng Lặp Hình Học (Identical Assembly Type Equivalence):**
+    - *Hiện tượng:* Khi tạo Assembly mới có cấu kiện và vị trí không gian giống hệt với một Assembly đã có sẵn trong dự án, Revit sẽ tự động gán nó vào chung AssemblyType đã có. Nếu script đổi tên Type (sm_type.Name = target_name), nó sẽ ghi đè làm đổi tên luôn cả Assembly cũ.
+    - *Khắc phục:*
+      1. Trước khi tạo, thu thập danh sách existing_types_map = {t.Id.IntegerValue: t.Name for t in FilteredElementCollector(doc).OfClass(AssemblyType)}.
+      2. Sau khi tạo instance, kiểm tra nếu ssembly.GetTypeId() đã có trong map $\rightarrow$ Giữ nguyên tên Type cũ, gán tên định danh riêng vào tham biến Instance ALL_MODEL_MARK.
+      3. Hiển thị thông báo rõ ràng cho người dùng biết tên Assembly cũ đã bị gộp và mã định danh riêng của tấm mới.
