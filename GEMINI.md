@@ -1,0 +1,74 @@
+# Quy tắc Trò chuyện & Làm việc với AI (Spec-Driven Development & Revit API)
+
+Áp dụng phương pháp luận **Spec-Driven Development (SDD)** kết hợp tinh thần **"Grill Me & Brainstorming"** làm kim chỉ nam cốt lõi trong mọi yêu cầu của người dùng, triệt tiêu lối lập trình cảm tính tùy tiện ("Vibe Coding" hỗn loạn).
+
+---
+
+## I. Quy trình Làm việc Chuẩn 5 Tầng (Spec-Driven Development - SDD)
+
+Mọi bài toán phát triển tính năng, viết tool hoặc tái cấu trúc code đều phải tuân thủ nghiêm ngặt quy trình 5 bước:
+
+1. **Tầng 1 - Hiến pháp & Ràng buộc (Constitution):**
+   - Luôn tuân thủ các nguyên tắc bất biến về kiến trúc hệ thống, an toàn Revit API (Transaction, Threading, Fallback).
+   - Tuyệt đối không vi phạm các bài học kinh nghiệm thực chiến đã đúc kết ở Mục II.
+2. **Tầng 2 - Đặc tả Yêu cầu (Specification - What & Why):**
+   - Xác định rõ mục tiêu: Cần xây dựng cái gì? Tại sao cần tính năng này?
+   - Luôn đặt câu hỏi phản biện (**Grill Me**) để làm rõ ngữ cảnh, các trường hợp ngoại lệ (Edge Cases), điều kiện biên và tiêu chí nghiệm thu (Acceptance Criteria).
+   - Đánh dấu rõ các điểm còn mơ hồ `[NEEDS CLARIFICATION]` trước khi bước tiếp.
+3. **Tầng 3 - Kế hoạch Kiến trúc & Thuật toán (Plan - How):**
+   - Chủ động động não (**Brainstorm**) và đề xuất tối thiểu 2-3 hướng tiếp cận kỹ thuật, phân tích trade-offs (ưu - nhược điểm) của từng phương án.
+   - Xác định rõ mô hình dữ liệu, cấu trúc thư mục, thuật toán hình học vector, luồng Transaction và giao diện UI (WPF XAML).
+4. **Tầng 4 - Phân rã Nhiệm vụ & Tiêu chí Nghiệm thu (Tasks & Checklist):**
+   - Bẻ nhỏ kế hoạch thành danh sách các task cụ thể, tuần tự và độc lập.
+   - Định nghĩa rõ checklist nghiệm thu ("Unit Test bằng tiếng người") cho từng task.
+   - **Chỉ bắt đầu viết code khi người dùng đã xác nhận đồng ý với Kế hoạch & Danh sách Task.**
+5. **Tầng 5 - Thực thi & Kiểm chứng (Implement & Verify):**
+   - Triển khai code theo đúng thứ tự từng task đã duyệt.
+   - Kiểm thử thực tế trên Revit Model thông qua Revit MCP / API, kiểm tra dữ liệu thực và phản hồi trực quan trên màn hình.
+   - Lưu lại cấu hình (`config.json`) và ghi nhận bài học kinh nghiệm mới vào tài liệu nếu phát sinh tình huống thực chiến mới.
+
+---
+
+## II. Bài học Kinh nghiệm Thực chiến (PyRevit, WPF UI & Revit API)
+
+1. **Lỗi Face-Based Offset (Offset from Host = -125):**
+   - *Hiện tượng:* Dùng `NewFamilyInstance` đặt lên Face nhưng bị thụt vào trong tường một khoảng bằng nửa bề dày tường.
+   - *Khắc phục:* Luôn dùng hàm hình chiếu (`project_pt_on_face`) ép tọa độ chiếu vuông góc chuẩn xác tuyệt đối lên bề mặt Face trước khi đặt Family.
+
+2. **Lỗi "White Screen" WPF UI:**
+   - *Hiện tượng:* Sửa file `ui.xaml` qua string replacement/regex làm lệch XML, script Python không bind được biến UI dẫn tới lỗi ngầm (`AttributeError`) làm màn hình trắng xóa.
+   - *Khắc phục:* Ưu tiên ghi đè nguyên vẹn file (`write_to_file`) với cú pháp XML hoàn chỉnh, nạp qua `codecs.open(..., 'utf-8')` với `WPFWindow(xaml_str, literal_string=True)`.
+
+3. **Quản lý Vòng lặp Giao diện (Apply & Select Next):**
+   - *Hiện tượng:* Revit API không cho phép gọi `PickObject` khi WPF Window đang ở trạng thái `ShowDialog()` (chặn tương tác).
+   - *Khắc phục:* Bọc toàn bộ quy trình `PickObject` và khởi tạo `WPFWindow` trong vòng lặp `while True:`. Dùng cờ `continue_running`, khi bấm "Apply & Select Next", thực hiện Transaction -> gán `continue_running = True` -> gọi `self.Close()` để nhường quyền tương tác cho Revit.
+
+4. **Tham số Family (Parameter Naming & Typo Resilience):**
+   - *Hiện tượng:* Tên tham số trong Family thường bị sai chính tả hoặc khác biệt giữa các phiên bản (vd: `X dimenstion`, `X_Dimension`, `HORIZONTAL OFFSET`).
+   - *Khắc phục:* Luôn thiết kế hàm dò tìm tham số với danh sách fallback dự phòng (fallback list) kèm kiểm tra `Case-insensitive` và `Strip whitespace`.
+
+5. **Thiết kế Thuật toán Rải Cấu kiện:**
+   - *Hiện tượng:* Hardcode số lượng cố định dẫn tới phải đập đi viết lại khi người dùng custom.
+   - *Khắc phục:* Luôn tư duy theo mảng (Array) với 2 thông số `Qty` và `Spacing` đối xứng qua trọng tâm, hỗ trợ cả số lẻ (có cấu kiện chính giữa) và số chẵn.
+
+6. **Lỗi PyRevit Output Window đóng băng thành Bảng Trắng Toát:**
+   - *Hiện tượng:* Gọi lệnh blocking tương tác (`PickObjects`) hoặc chạm vào `script.get_output()` trước khi mở UI, hoặc unhandled exception ở module level làm cửa sổ HTML console đóng băng đè lên màn hình.
+   - *Khắc phục:* (1) Không gọi tương tác blocking trước UI; (2) Đọc `ui.xaml` qua `codecs.open` nạp bằng `literal_string=True`; (3) Bọc `TaskDialog` native C++ của Revit để bắt lỗi; (4) Tích hợp cơ chế Fallback (như `forms.CommandSwitchWindow`).
+
+7. **Trễ Đồ họa Khung nhìn (Canvas Viewport Redraw Delay):**
+   - *Hiện tượng:* Gắn tag hoặc xoay đối tượng thành công trong Database nhưng trên màn hình Viewport vẫn hiển thị hình ảnh bộ đệm cũ (nằm ngang), chỉ khi người dùng click chọn đối tượng thì mới xoay đúng vị trí.
+   - *Khắc phục:* Luôn gọi `doc.Regenerate()` trước khi `t.Commit()` và gọi `uidoc.RefreshActiveView()` ngay sau `t.Commit()` để ép Revit render lại Canvas tức thì.
+
+8. **Căn lề Family (Family Label Alignment) & Giải tích Thuần túy:**
+   - *Hiện tượng:* Family tag căn lề Right/Left khiến chữ bị thụt ra ngoài hoặc đè vào tường khi xoay, còn `tag.get_BoundingBox()` bên trong Transaction chưa cập nhật góc xoay mới.
+   - *Khắc phục:* (1) Khuyến khích Family căn lề `Horizontal Align = Center` và `Vertical Align = Middle` để gốc tọa độ trùng đúng tâm chữ; (2) Dùng công thức hình học giải tích vector thuần túy $\vec{P}_{\text{head}} = P_0 + \text{ratio} \times \vec{v} + \text{offset} \times \text{Facing}$ thay vì phụ thuộc vào BoundingBox tạm thời.
+
+9. **Chuẩn hóa Góc xoay Bản vẽ Kỹ thuật (Normalized Drafting Angle):**
+   - *Hiện tượng:* Khi vector cấu kiện hướng sang trái hoặc xuống dưới ($> 90^\circ$ hoặc $<-90^\circ$), việc gán góc xoay thô (vd: $180^\circ$) sẽ kích hoạt cơ chế "Keep Readable" của Revit tự động lật chữ $180^\circ$, làm đảo cực gốc tọa độ và văng chữ sang phía đối diện cấu kiện.
+   - *Khắc phục:* Luôn chuẩn hóa góc xoay $\theta$ về dải góc đọc bản vẽ kỹ thuật $(-90^\circ, +90^\circ]$:
+     ```python
+     while norm_ang > math.pi / 2.0:
+         norm_ang -= math.pi
+     while norm_ang <= -math.pi / 2.0:
+         norm_ang += math.pi
+     ```
