@@ -72,3 +72,42 @@ Mọi bài toán phát triển tính năng, viết tool hoặc tái cấu trúc 
      while norm_ang <= -math.pi / 2.0:
          norm_ang += math.pi
      ```
+
+10. **Tương thích Đa máy Trạm pyRevit v7.0.0 (Multi-workstation Self-Healing WPF Window):**
+    - *Hiện tượng:* Tool triển khai trên ổ mạng chung (`Z:\PROJECTS\...`), máy lập trình có thể đã vá lỗi lõi `_ipy.py` nhưng máy của các kỹ sư khác trong công ty (`C:\Users\<user>\...`) dùng pyRevit v7.0.0 nguyên bản sẽ bị crash `AttributeError: 'NoneType' object has no attribute 'Color'` khi mở bất kỳ cửa sổ WPF nào có thẻ `<Window.Resources>`.
+    - *Quy tắc bắt buộc khi tạo mới hoặc sửa bất kỳ Tool nào:*
+      1. **Tầng Python Script (Runtime Monkey-Patch):** Tại đầu mọi script sử dụng `forms.WPFWindow`, luôn chèn đoạn mã an toàn tự vá `forms.WPFWindow.apply_contrast_foregrounds` trước khi nạp XAML:
+         ```python
+         try:
+             if hasattr(forms, "WPFWindow"):
+                 _orig_contrast = getattr(forms.WPFWindow, "apply_contrast_foregrounds", None)
+                 if _orig_contrast:
+                     def _safe_contrast(self):
+                         try:
+                             res = self.Resources
+                             if res:
+                                 fg = res["pyRevitWindowForegroundBrush"]
+                                 bg = res["pyRevitWindowBackgroundBrush"]
+                                 if fg is None or not hasattr(fg, "Color") or bg is None or not hasattr(bg, "Color"):
+                                     return
+                                 _orig_contrast(self)
+                         except Exception:
+                             pass
+                     forms.WPFWindow.apply_contrast_foregrounds = _safe_contrast
+         except Exception:
+             pass
+         ```
+      2. **Tầng XAML:** Luôn khai báo cặp brush dự phòng trong `<Window.Resources>` hoặc `MaterialTheme.xaml`:
+         ```xml
+         <Color x:Key="pyRevitWindowForegroundColor">#0F172A</Color>
+         <SolidColorBrush x:Key="pyRevitWindowForegroundBrush" Color="#0F172A"/>
+         <Color x:Key="pyRevitWindowBackgroundColor">#F8FAFC</Color>
+         <SolidColorBrush x:Key="pyRevitWindowBackgroundBrush" Color="#F8FAFC"/>
+         ```
+      3. **Tầng Extension Startup:** Luôn duy trì file `startup.py` tại thư mục gốc của extension để tự động vá bộ nhớ pyRevit cho toàn bộ máy trạm trong công ty ngay khi khởi động.
+
+11. **Gom Cấu Kiện Precast Assembly (Vector Projection & Loại trừ VOID):**
+    - *Hiện tượng:* Dùng `BoundingBox` đơn thuần hoặc quét chọn tay (`other_elements`) sẽ gom nhầm cấu kiện của tấm tường lân cận cách xa hàng trăm mm. Ngoài ra các Family Void cắt rãnh/khoét lỗ (`VOID RECESS`, `Opening Void`) bị gom thành cấu kiện con làm sai lệch Bill of Materials.
+    - *Khắc phục:*
+      1. Dùng thuật toán giải tích chiếu vector 2D/3D dọc trục tường $\vec{u}$, pháp tuyến $\vec{n}$, kết hợp dung sai âm (Negative Inset) để thu hẹp vùng tìm kiếm ở 2 đầu tường khi các tấm đặt sát nhau.
+      2. Luôn lọc bỏ các Family có chứa chữ `"void"` (case-insensitive) trên cả Tên Family, Tên Type và Tên Element.
