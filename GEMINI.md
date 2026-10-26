@@ -110,7 +110,7 @@ Mọi bài toán phát triển tính năng, viết tool hoặc tái cấu trúc 
     - *Hiện tượng:* Dùng `BoundingBox` đơn thuần hoặc quét chọn tay (`other_elements`) sẽ gom nhầm cấu kiện của tấm tường lân cận cách xa hàng trăm mm. Ngoài ra các Family Void cắt rãnh/khoét lỗ (`VOID RECESS`, `Opening Void`) bị gom thành cấu kiện con làm sai lệch Bill of Materials.
     - *Khắc phục:*
       1. Dùng thuật toán giải tích chiếu vector 2D/3D dọc trục tường $\vec{u}$, pháp tuyến $\vec{n}$, kết hợp dung sai âm (Negative Inset) để thu hẹp vùng tìm kiếm ở 2 đầu tường khi các tấm đặt sát nhau.
-      2. Luôn lọc bỏ các Family có chứa chữ `"void"` (case-insensitive) trên cả Tên Family, Tên Type và Tên Element.
+      2. Luôn lọc bỏ các Family có chứa chữ `"void"` (case-insensitive) trên cả Tên Family, Tên Type và Tên Element, **NGOẠI TRỪ** các Family chứa chữ `"tube"` (như `Void Tube`, `VOID TUBE` - ống luồn/ống gen grout đúc sẵn là phụ kiện thật cần giữ lại trong Assembly).
 
 12. **Lỗi UTF-8 BOM và Dữ liệu thừa Root Level XAML (System.Xml.XmlException: Data at the root level is invalid):**
     - *Hiện tượng:* Khi nạp file XAML qua chuỗi động (orms.WPFWindow(xaml_str, literal_string=True)), nếu file XAML chứa ký tự UTF-8 BOM (\xef\xbb\xbf) ở đầu file hoặc có ký tự thừa / byte lạ sau thẻ đóng </Window>, bộ giải mã System.Xml.XmlReader / XamlXmlReader của .NET trong IronPython sẽ ném ngoại lệ XmlException: Data at the root level is invalid. Line X, position Y.
