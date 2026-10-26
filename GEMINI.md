@@ -131,3 +131,27 @@ Mọi bài toán phát triển tính năng, viết tool hoặc tái cấu trúc 
       1. Trước khi tạo, thu thập danh sách existing_types_map = {t.Id.IntegerValue: t.Name for t in FilteredElementCollector(doc).OfClass(AssemblyType)}.
       2. Sau khi tạo instance, kiểm tra nếu ssembly.GetTypeId() đã có trong map $\rightarrow$ Giữ nguyên tên Type cũ, gán tên định danh riêng vào tham biến Instance ALL_MODEL_MARK.
       3. Hiển thị thông báo rõ ràng cho người dùng biết tên Assembly cũ đã bị gộp và mã định danh riêng của tấm mới.
+
+14. **Truy cập Thuộc tính Tên của ElementType trong IronPython (`AttributeError: Name`):**
+    - *Hiện tượng:* Trong Revit API C#, lớp `Autodesk.Revit.DB.ElementType` khai báo `public new string Name { set; }` (thuộc tính write-only ẩn getter của lớp cha `Element`). Trong IronPython, việc truy cập `t.Name` trực tiếp trên bất kỳ đối tượng kế thừa từ `ElementType` (như `AssemblyType`, `FamilySymbol`, `WallType`, v.v.) sẽ ném ngoại lệ `AttributeError: Name` hoặc `System.MissingMemberException: Name`.
+    - *Khắc phục:*
+      1. Luôn dùng hàm helper `get_type_name(elem)`:
+         ```python
+         def get_type_name(elem):
+             if not elem: return ""
+             try:
+                 val = DB.Element.Name.__get__(elem)
+                 if val: return val
+             except Exception: pass
+             try:
+                 p = elem.get_Parameter(DB.BuiltInParameter.ALL_MODEL_TYPE_NAME)
+                 if p and p.AsString(): return p.AsString()
+             except Exception: pass
+             try:
+                 p = elem.get_Parameter(DB.BuiltInParameter.SYMBOL_NAME_PARAM)
+                 if p and p.AsString(): return p.AsString()
+             except Exception: pass
+             try: return elem.Name
+             except Exception: return ""
+         ```
+      2. Khi đổi tên: Dùng `DB.Element.Name.__set__(elem, new_name)` hoặc bọc `try...except` an toàn.
