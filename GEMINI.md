@@ -155,3 +155,11 @@ Mọi bài toán phát triển tính năng, viết tool hoặc tái cấu trúc 
              except Exception: return ""
          ```
       2. Khi đổi tên: Dùng `DB.Element.Name.__set__(elem, new_name)` hoặc bọc `try...except` an toàn.
+
+15. **Dịch chuyển Dimension Line an toàn trong Revit API (Dimension Normal Vector Translation):**
+    - *Hiện tượng:* Đối tượng `Dimension` trong Revit API bị neo chặt chẽ vào các `References` hình học. Việc gọi `ElementTransformUtils.MoveElement` với vector tùy ý có thành phần dọc theo đường dim sẽ ném ngoại lệ hoặc làm sai lệch đường gióng (witness lines).
+    - *Khắc phục:*
+      1. Luôn xác định vector chỉ phương của Dimension Line $\vec{u}_{\text{dim}}$ và vector pháp tuyến trong mặt phẳng view $\vec{n}_{\text{dim}} = \vec{Z}_v \times \vec{u}_{\text{dim}}$.
+      2. Mọi vector dịch chuyển $\vec{T}$ phải được chiếu vuông góc tuyệt đối lên vector pháp tuyến:
+         $$\vec{T}_{\perp} = (\vec{T} \cdot \vec{n}_{\text{dim}}) \cdot \vec{n}_{\text{dim}}$$
+      3. Chỉ di chuyển Dimension theo đúng $\vec{T}_{\perp}$ để thay đổi khoảng cách offset ra xa/vào gần mép bê tông mà không phá vỡ tham chiếu hình học.
