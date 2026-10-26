@@ -111,3 +111,16 @@ Mọi bài toán phát triển tính năng, viết tool hoặc tái cấu trúc 
     - *Khắc phục:*
       1. Dùng thuật toán giải tích chiếu vector 2D/3D dọc trục tường $\vec{u}$, pháp tuyến $\vec{n}$, kết hợp dung sai âm (Negative Inset) để thu hẹp vùng tìm kiếm ở 2 đầu tường khi các tấm đặt sát nhau.
       2. Luôn lọc bỏ các Family có chứa chữ `"void"` (case-insensitive) trên cả Tên Family, Tên Type và Tên Element.
+
+12. **Lỗi UTF-8 BOM và Dữ liệu thừa Root Level XAML (System.Xml.XmlException: Data at the root level is invalid):**
+    - *Hiện tượng:* Khi nạp file XAML qua chuỗi động (orms.WPFWindow(xaml_str, literal_string=True)), nếu file XAML chứa ký tự UTF-8 BOM (\xef\xbb\xbf) ở đầu file hoặc có ký tự thừa / byte lạ sau thẻ đóng </Window>, bộ giải mã System.Xml.XmlReader / XamlXmlReader của .NET trong IronPython sẽ ném ngoại lệ XmlException: Data at the root level is invalid. Line X, position Y.
+    - *Khắc phục:*
+      1. **Tầng Python Script:** Luôn dùng codecs.open(ui_path, 'r', 'utf-8-sig') kết hợp .strip() và chủ động loại bỏ ký tự BOM unicode \ufeff:
+         `python
+         with codecs.open(ui_path, 'r', 'utf-8-sig') as f:
+             xaml_str = f.read()
+         xaml_str = xaml_str.replace('%EXTENSION_PATH%', ext_path).strip()
+         if xaml_str.startswith(u'\ufeff'):
+             xaml_str = xaml_str[1:]
+         `
+      2. **Tầng File XAML:** Luôn lưu file .xaml ở chuẩn **UTF-8 No BOM** và kết thúc chính xác tại thẻ </Window>, tuyệt đối không để ký tự lạ hay khoảng trắng rác sau thẻ đóng.
