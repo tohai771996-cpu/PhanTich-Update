@@ -74,7 +74,7 @@ Mọi bài toán phát triển tính năng, viết tool hoặc tái cấu trúc 
      ```
 
 10. **Tương thích Đa máy Trạm pyRevit v7.0.0 (Multi-workstation Self-Healing WPF Window):**
-    - *Hiện tượng:* Tool triển khai trên ổ mạng chung (`Z:\PROJECTS\...`), máy lập trình có thể đã vá lỗi lõi `_ipy.py` nhưng máy của các kỹ sư khác trong công ty (`C:\Users\<user>\...`) dùng pyRevit v7.0.0 nguyên bản sẽ bị crash `AttributeError: 'NoneType' object has no attribute 'Color'` khi mở bất kỳ cửa sổ WPF nào có thẻ `<Window.Resources>`.
+    - *Hiện tượng:* Tool triển khai trên ổ mạng chung (`Z:\PROJECTS\...`), máy lập trình có thể đã vá lỗi lõi `_ipy.py` nhưng máy của các kỹ sư khác trong công ty (`C:\Users\<user>\...`) dùng pyRevit v7.0.0 nguyên bản sẽ bị crash `AttributeError: 'NoneType' object has no attribute 'Color'` khi mở bất kỳ cửa sổ WPF nào có thẻ `<Window.Resources><ResourceDictionary>` (làm ghi đè `self.Resources`). Ngược lại, nếu đặt trực tiếp `<Color x:Key="pyRevitWindowForegroundColor">` vào `<Window.Resources>` mà **thiếu** thẻ `<ResourceDictionary>` bọc ngoài, WPF sẽ gọi `.Add()` vào `self.Resources` sẵn có của `pyRevit` và ném lỗi `System.ArgumentException: Item has already been added`.
     - *Quy tắc bắt buộc khi tạo mới hoặc sửa bất kỳ Tool nào:*
       1. **Tầng Python Script (Runtime Monkey-Patch):** Tại đầu mọi script sử dụng `forms.WPFWindow`, luôn chèn đoạn mã an toàn tự vá `forms.WPFWindow.apply_contrast_foregrounds` trước khi nạp XAML:
          ```python
@@ -97,12 +97,18 @@ Mọi bài toán phát triển tính năng, viết tool hoặc tái cấu trúc 
          except Exception:
              pass
          ```
-      2. **Tầng XAML:** Luôn khai báo cặp brush dự phòng trong `<Window.Resources>` hoặc `MaterialTheme.xaml`:
+      2. **Tầng XAML:**
+         - Nếu file XAML **không có** `<Window.Resources>`, **KHÔNG** tự ý thêm `<Window.Resources>` (vì `pyRevit` đã tự nạp sẵn các key này trước khi `LoadComponent`).
+         - Nếu file XAML **có** sử dụng `<Window.Resources>`, **BẮT BUỘC** phải bọc trong thẻ `<ResourceDictionary>`:
          ```xml
-         <Color x:Key="pyRevitWindowForegroundColor">#0F172A</Color>
-         <SolidColorBrush x:Key="pyRevitWindowForegroundBrush" Color="#0F172A"/>
-         <Color x:Key="pyRevitWindowBackgroundColor">#F8FAFC</Color>
-         <SolidColorBrush x:Key="pyRevitWindowBackgroundBrush" Color="#F8FAFC"/>
+         <Window.Resources>
+             <ResourceDictionary>
+                 <Color x:Key="pyRevitWindowForegroundColor">#0F172A</Color>
+                 <SolidColorBrush x:Key="pyRevitWindowForegroundBrush" Color="#0F172A"/>
+                 <Color x:Key="pyRevitWindowBackgroundColor">#F8FAFC</Color>
+                 <SolidColorBrush x:Key="pyRevitWindowBackgroundBrush" Color="#F8FAFC"/>
+             </ResourceDictionary>
+         </Window.Resources>
          ```
       3. **Tầng Extension Startup:** Luôn duy trì file `startup.py` tại thư mục gốc của extension để tự động vá bộ nhớ pyRevit cho toàn bộ máy trạm trong công ty ngay khi khởi động.
 
@@ -113,23 +119,23 @@ Mọi bài toán phát triển tính năng, viết tool hoặc tái cấu trúc 
       2. Luôn lọc bỏ các Family có chứa chữ `"void"` (case-insensitive) trên cả Tên Family, Tên Type và Tên Element, **NGOẠI TRỪ** các Family chứa chữ `"tube"` (như `Void Tube`, `VOID TUBE` - ống luồn/ống gen grout đúc sẵn là phụ kiện thật cần giữ lại trong Assembly).
 
 12. **Lỗi UTF-8 BOM và Dữ liệu thừa Root Level XAML (System.Xml.XmlException: Data at the root level is invalid):**
-    - *Hiện tượng:* Khi nạp file XAML qua chuỗi động (orms.WPFWindow(xaml_str, literal_string=True)), nếu file XAML chứa ký tự UTF-8 BOM (\xef\xbb\xbf) ở đầu file hoặc có ký tự thừa / byte lạ sau thẻ đóng </Window>, bộ giải mã System.Xml.XmlReader / XamlXmlReader của .NET trong IronPython sẽ ném ngoại lệ XmlException: Data at the root level is invalid. Line X, position Y.
+    - *Hiện tượng:* Khi nạp file XAML qua chuỗi động (`forms.WPFWindow(xaml_str, literal_string=True)`), nếu file XAML chứa ký tự UTF-8 BOM (`\xef\xbb\xbf`) ở đầu file hoặc có ký tự thừa / byte lạ sau thẻ đóng `</Window>`, bộ giải mã `System.Xml.XmlReader` / `XamlXmlReader` của .NET trong IronPython sẽ ném ngoại lệ `XmlException: Data at the root level is invalid. Line X, position Y`.
     - *Khắc phục:*
-      1. **Tầng Python Script:** Luôn dùng codecs.open(ui_path, 'r', 'utf-8-sig') kết hợp .strip() và chủ động loại bỏ ký tự BOM unicode \ufeff:
-         `python
+      1. **Tầng Python Script:** Luôn dùng `codecs.open(ui_path, 'r', 'utf-8-sig')` kết hợp `.strip()` và chủ động loại bỏ ký tự BOM unicode `\ufeff`:
+         ```python
          with codecs.open(ui_path, 'r', 'utf-8-sig') as f:
              xaml_str = f.read()
          xaml_str = xaml_str.replace('%EXTENSION_PATH%', ext_path).strip()
          if xaml_str.startswith(u'\ufeff'):
              xaml_str = xaml_str[1:]
-         `
-      2. **Tầng File XAML:** Luôn lưu file .xaml ở chuẩn **UTF-8 No BOM** và kết thúc chính xác tại thẻ </Window>, tuyệt đối không để ký tự lạ hay khoảng trắng rác sau thẻ đóng.
+         ```
+      2. **Tầng File XAML:** Luôn lưu file `.xaml` ở chuẩn **UTF-8 No BOM** và kết thúc chính xác tại thẻ `</Window>`, tuyệt đối không để ký tự lạ hay khoảng trắng rác sau thẻ đóng.
 
 13. **Xử lý Assembly Trùng Lặp Hình Học (Identical Assembly Type Equivalence):**
-    - *Hiện tượng:* Khi tạo Assembly mới có cấu kiện và vị trí không gian giống hệt với một Assembly đã có sẵn trong dự án, Revit sẽ tự động gán nó vào chung AssemblyType đã có. Nếu script đổi tên Type (sm_type.Name = target_name), nó sẽ ghi đè làm đổi tên luôn cả Assembly cũ.
+    - *Hiện tượng:* Khi tạo Assembly mới có cấu kiện và vị trí không gian giống hệt với một Assembly đã có sẵn trong dự án, Revit sẽ tự động gán nó vào chung `AssemblyType` đã có. Nếu script đổi tên Type (`asm_type.Name = target_name`), nó sẽ ghi đè làm đổi tên luôn cả Assembly cũ.
     - *Khắc phục:*
-      1. Trước khi tạo, thu thập danh sách existing_types_map = {t.Id.IntegerValue: t.Name for t in FilteredElementCollector(doc).OfClass(AssemblyType)}.
-      2. Sau khi tạo instance, kiểm tra nếu ssembly.GetTypeId() đã có trong map $\rightarrow$ Giữ nguyên tên Type cũ, gán tên định danh riêng vào tham biến Instance ALL_MODEL_MARK.
+      1. Trước khi tạo, thu thập danh sách `existing_types_map = {t.Id.IntegerValue: t.Name for t in FilteredElementCollector(doc).OfClass(AssemblyType)}`.
+      2. Sau khi tạo instance, kiểm tra nếu `assembly.GetTypeId()` đã có trong map $\rightarrow$ Giữ nguyên tên Type cũ, gán tên định danh riêng vào tham biến Instance `ALL_MODEL_MARK`.
       3. Hiển thị thông báo rõ ràng cho người dùng biết tên Assembly cũ đã bị gộp và mã định danh riêng của tấm mới.
 
 14. **Truy cập Thuộc tính Tên của ElementType trong IronPython (`AttributeError: Name`):**
@@ -163,3 +169,35 @@ Mọi bài toán phát triển tính năng, viết tool hoặc tái cấu trúc 
       2. Mọi vector dịch chuyển $\vec{T}$ phải được chiếu vuông góc tuyệt đối lên vector pháp tuyến:
          $$\vec{T}_{\perp} = (\vec{T} \cdot \vec{n}_{\text{dim}}) \cdot \vec{n}_{\text{dim}}$$
       3. Chỉ di chuyển Dimension theo đúng $\vec{T}_{\perp}$ để thay đổi khoảng cách offset ra xa/vào gần mép bê tông mà không phá vỡ tham chiếu hình học.
+
+16. **Lỗi `Dimension.Origin` trên Chuỗi Dim Nhiều Đoạn (`SpotDimension has more than one segments.`):**
+    - *Hiện tượng:* Trong Revit API C++, việc gọi thuộc tính `dim.Origin` trên một chuỗi `Dimension` liên tục có từ 2 đoạn trở lên (`dim.Segments.Size > 0` / `dim.NumberOfSegments > 1`) sẽ ném ngoại lệ `Autodesk.Revit.Exceptions.InvalidOperationException: Thrown when: <ul> <li>SpotDimension has more than one segments.</li> </ul>` (thông báo lỗi nội bộ của Revit dùng nhầm chữ `SpotDimension`). Ngoài ra, hàm `getattr(obj, "Origin", None)` trong IronPython chỉ bắt `AttributeError` chứ **không** bắt `InvalidOperationException`.
+    - *Khắc phục:*
+      1. Không bao giờ gọi trực tiếp `dim.Origin` cho chuỗi Dim nhiều đoạn. Luôn lấy tọa độ điểm nằm trên đường Dim thông qua `dim.Curve.Origin` (đối với `Line` không giới hạn), hoặc `dim.Segments.get_Item(0).Origin`, chỉ fallback về `dim.Origin` bên trong khối `try...except Exception:`.
+      2. Sử dụng hàm bọc `safe_getattr(obj, attr, default)` có `try...except Exception:` thay cho `getattr()` thuần khi truy xuất thuộc tính của đối tượng Revit API.
+
+17. **Bảo toàn `DB.Group` (2D Detail Group), Xoay Trục 2D khi `CopyElements` & Chống Kéo Giãn Đoạn Nối `DetailCurve`:**
+    - *Hiện tượng:*
+      1. Nếu thu thập phần tử 2D trong view mà chỉ lấy `DetailCurve`, `TextNote`, `FilledRegion`, `FamilyInstance` và không kiểm tra `el.GroupId`, Revit sẽ copy từng phần tử con rời rạc khiến mọi `2D Detail Group` (như `**SECTION CP1_200`, `SECTION A-200`, `U-BAR PINK`) bị bung (ungroup) hoàn toàn sang view mới.
+      2. Khi dùng `ElementTransformUtils.CopyElements(view_src, ids, view_dst, Transform.Identity, opts)` để sao chép các phần tử 2D hoặc `DB.Group` vào một mặt cắt ngang (`ViewDirection = (0, 0, -1)`) có `RightDirection` bị xoay góc bất kỳ trong mặt phẳng XY, Revit tự động dán theo hệ trục World `(-1, 0, 0)` thay vì `view_dst.RightDirection`, khiến hình 2D/Group bị xoay lệch góc. Nếu toàn bộ `DetailCurve` nằm gọn bên trong `DB.Group` mà chỉ dò góc trên `DetailCurve` độc lập thì `delta_ang = 0.0` (Group không được xoay).
+      3. Khi dịch chuyển từng đoạn `DetailCurve` nối tiếp nhau (`MoveElement` từng phần tử), tính năng tự động bắt dính đầu mút (endpoint auto-join) của Revit sẽ kéo giãn đoạn liền kề trước khi kịp đọc `BoundingBox` của nó. Ngoài ra, `group.get_BoundingBox(view)` trả về khung AABB theo hệ trục World nên bị phình kích thước khi tấm tường đặt nghiêng.
+    - *Khắc phục:*
+      1. Thu thập trực tiếp `DB.Group` (`el.OwnerViewId == view_src.Id` hoặc `el.ViewSpecific`) vào danh sách copy, đồng thời bỏ qua mọi phần tử con có `el.GroupId != ElementId.InvalidElementId`.
+      2. Đo góc lệch $\Delta\theta = \theta_s - \theta_d$ của vector `DetailCurve` mẫu chiếu lên hệ trục `(RightDirection, UpDirection)` từ cả `DetailCurve` độc lập **hoặc phần tử con `DetailCurve` đầu tiên bên trong `el.GetMemberIds()` của `DB.Group`**, sau đó gọi `ElementTransformUtils.RotateElements` cho toàn bộ `pasted_ids` (bao gồm cả `DB.Group`).
+      3. Tính khung bao 2D `(u0, u1, v0, v1)` của `DB.Group` bằng hợp (union) tọa độ chiếu `(vr, vu)` của các phần tử con `GetMemberIds()` (và dùng `GeometryCurve.Tessellate()` cho `DetailCurve` để triệt tiêu sai số khung AABB World), gom cụm liên thông (connected clusters) và gọi `ElementTransformUtils.MoveElements` đồng thời cho cả cụm.
+
+18. **Lọc Tham Chiếu Rác `:CUT_EDGE` & Đa Tham Chiếu Trên Cùng 1 FamilyInstance Trong Chuỗi Dim:**
+    - *Hiện tượng:*
+      1. Một số chuỗi `Dimension` trong bản vẽ mẫu Precast chứa các tham chiếu rác `:CUT_EDGE` ẩn (không tạo ra đoạn dim thực trên bản vẽ mẫu hoặc trỏ về gốc tọa độ `(0, 0, 0)`), khi tái tạo trên tấm mới sẽ sinh ra đoạn dim khổng lồ (`> 30,000 mm`) hoặc đoạn `0 mm`.
+      2. Một phụ kiện đơn lẻ (như bản mã `Cast-in Plate CP1` hoặc `Ferrule`) thường được bắt dim cả 2 mép (`:100:SURFACE` và `:95:SURFACE`) trong cùng một chuỗi dim; nếu gom nhóm và khử trùng lặp theo `ElementId` hoặc tên Family sẽ làm mất các đoạn dim bề rộng bản mã (`200`, `50`).
+    - *Khắc phục:*
+      1. Kiểm tra tọa độ thực của các `DimensionSegment` (`seg.Origin`, `seg.Value`) trong phạm vi `span` của tấm Panel mẫu và loại bỏ mọi tham chiếu tường `:CUT_EDGE` dư thừa khi hai biên `min_c` / `max_c` đã có mặt phẳng `:SURFACE` đại diện.
+      2. Lưu trữ danh sách có thứ tự các cặp `(sub_role, stable_suffix)` trên từng `ElementId` để tái tạo chính xác tất cả các mặt tham chiếu trên cùng một phụ kiện theo đúng trình tự hình học.
+
+19. **Tổng hợp Bộ View Assembly theo Hệ Trục Địa Phương Của Tấm Tường 3D (3D Wall-Frame View Synthesis):**
+    - *Hiện tượng:*
+      1. Khi tạo Assembly mới bằng `AssemblyInstance.Create`, hệ trục `AssemblyInstance.GetTransform()` mặc định của Revit thường giữ nguyên theo trục World `BasisX = (1, 0, 0)` thay vì xoay theo phương tấm tường nghiêng. Do đó, việc gọi `AssemblyViewUtils.CreateDetailSection` đơn thuần sẽ tạo ra các view bị lệch góc so với tấm tường, đồng thời mặt phẳng cắt (`Origin`) và vùng cắt (`CropBox`) của các mặt cắt chi tiết (như `Section A` tỷ lệ 1:20 và `Section B` trích chi tiết 1:10) không đi qua đúng cao độ bản mã/rãnh âm.
+      2. Trong quy ước đặt tên Shop Drawing Precast, mặt đứng chính của tấm tường thường được đặt tên là `PLAN - <ASM>` (`PLAN AS CAST`) và `REO - <ASM>` (`REINFORCEMENT PLAN`), trong khi `A - <ASM>` và `B - <ASM>` lại là hai mặt cắt ngang nhìn từ trên xuống (`ViewDirection = (0, 0, -1)`). Nếu nhận diện hướng view dựa theo chữ `"plan"` trong tên view sẽ tạo nhầm mặt bằng đỉnh thay vì mặt đứng chính.
+    - *Khắc phục:*
+      1. Tuyệt đối không đoán hướng view qua tên chuỗi (`"plan"`, `"section a"`). Luôn xây dựng hệ cơ sở trực chuẩn địa phương 3D của tấm tường $(\vec{W}_x, \vec{W}_y, \vec{W}_z)$ với $\vec{W}_z = (0, 0, 1)$, $\vec{W}_y$ hướng ra ngoài từ **mặt AS CAST thực tế** (xác định bằng thuật toán chấm điểm vị trí các phụ kiện bề mặt `bracing`, `prop`, `strongback`, `cast in plate`, `cp1`, `cip`, `recess`, `dowel`, `ferrule` so với tâm tường dọc theo `wall.Orientation`, fallback về $-\text{wall.Orientation}$ nếu không có phụ kiện lệch tâm, giúp miễn nhiễm hoàn toàn khi người vẽ model quên bấm Flip `wall.Orientation`), và $\vec{W}_x = \vec{W}_z \times \vec{W}_y$. Chiếu bộ trục $(\vec{R}_s, \vec{U}_s, \vec{V}_s)$ của từng view mẫu lên $(\vec{W}_{x,s}, \vec{W}_{y,s}, \vec{W}_{z,s})$ và tái tạo chính xác $(\vec{R}_d, \vec{U}_d, \vec{V}_d)$ theo $(\vec{W}_{x,d}, \vec{W}_{y,d}, \vec{W}_{z,d})$.
+      2. Tạo `ViewSection` bằng `ElevationBottom` (khi $|\vec{V}_d \cdot \vec{Z}| > 0.85, V_{d,z} < 0$) hoặc `ElevationFront` (khi nhìn ngang), gán đúng `ViewFamilyType` (`SECTION SHOP`), sau đó dùng `ElementTransformUtils.RotateElement` và `MoveElement` tác động trực tiếp lên phần tử `OST_Viewers` (`v.Id - 1`) để xoay góc nhìn và đặt mặt phẳng cắt (`v.Origin`), `FarClipOffset` và `CropBox` khớp 100% với tấm tường đích (giữ nguyên bề rộng vùng crop cho các mặt cắt trích chi tiết cục bộ như `Section B` 1:10).
