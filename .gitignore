@@ -1,7 +1,31 @@
 # Python bytecode & cache
 __pycache__/
 *.pyc
+*.pyo
+.pytest_cache/
+
+# Build artifacts (PyInstaller)
+build/
+dist/
+*.manifest
+
+# Binary deliverables: giữ 2 launcher nhỏ, chặn phần còn lại
+*.exe
+!HPCE_Markup_Tool.exe
+!HPCE_Markup_Consolidator/HPCE_Markup_Consolidator.exe
+
+# Logs & crash dumps
+*.log
+crash.log
+
+# Runtime config chứa đường dẫn máy cá nhân
+suite_config.json
+CAD_Batch_PDF/config.json
+
+# Output sinh tự động
+pdf_overlay_tool/samples/Overlay_Output/
 
 # OS generated files
 Thumbs.db
 .DS_Store
+desktop.ini
