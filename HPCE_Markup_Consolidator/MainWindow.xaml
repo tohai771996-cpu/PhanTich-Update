@@ -1,0 +1,178 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="HPCE - Review Markups Consolidator (WPF App)"
+        Width="880" Height="700" MinWidth="820" MinHeight="620"
+        WindowStartupLocation="CenterScreen"
+        Background="#F8FAFC" FontFamily="Segoe UI">
+    <Window.Resources>
+        <Style TargetType="Button" x:Key="PrimaryBtn">
+            <Setter Property="Background" Value="#2563EB"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Padding" Value="16,8"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="Button" x:Key="SecondaryBtn">
+            <Setter Property="Background" Value="#E2E8F0"/>
+            <Setter Property="Foreground" Value="#1E293B"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="Button" x:Key="TealBtn">
+            <Setter Property="Background" Value="#0F766E"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="14,8"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="75"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- HEADER -->
+        <Border Grid.Row="0" Background="#0F172A" Padding="22,12">
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="🏗️  HPCE PTY LTD - REVIEW MARKUPS CONSOLIDATOR" 
+                           FontSize="16" FontWeight="Bold" Foreground="White"/>
+                <TextBlock Text="Bộ công cụ tự động hóa tổng hợp review markups đa nền tảng (PDF, Email, Text) ➔ Báo cáo Excel 5 Sheet" 
+                           FontSize="11" Foreground="#94A3B8" Margin="0,3,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <!-- MAIN CONTENT -->
+        <Grid Grid.Row="1" Margin="20,15,20,15">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- CARD 1: FOLDER -->
+            <Border Grid.Row="0" Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,10">
+                <StackPanel>
+                    <TextBlock Text="📂  Thư Mục Chứa Hồ Sơ Review" FontWeight="Bold" Foreground="#0F172A" FontSize="12" Margin="0,0,0,8"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="130"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="txtFolder" Grid.Column="0" Height="32" VerticalContentAlignment="Center" 
+                                 Padding="8,0" FontSize="12" BorderBrush="#CBD5E1" Margin="0,0,10,0"/>
+                        <Button x:Name="btnBrowse" Grid.Column="1" Content="Chọn Thư Mục..." Style="{StaticResource SecondaryBtn}" Height="32"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- CARD 2: CONFIG -->
+            <Border Grid.Row="1" Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,10">
+                <StackPanel>
+                    <TextBlock Text="⚙️  Cấu Hình Lọc &amp; Thông Tin Xuất Báo Cáo" FontWeight="Bold" Foreground="#0F172A" FontSize="12" Margin="0,0,0,8"/>
+                    
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="160"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="Loại trừ Tác giả: " VerticalAlignment="Center" Foreground="#475569" FontSize="11" Margin="0,0,8,0"/>
+                        <TextBox x:Name="txtExclude" Grid.Column="1" Height="28" VerticalContentAlignment="Center" Padding="6,0" FontSize="11" Text="HAI"/>
+
+                        <TextBlock Grid.Column="2" Text="Tên file Excel kết xuất: " VerticalAlignment="Center" Foreground="#475569" FontSize="11" Margin="20,0,8,0"/>
+                        <TextBox x:Name="txtOutputName" Grid.Column="3" Height="28" VerticalContentAlignment="Center" Padding="6,0" FontSize="11" Text="Tong_Hop_Review_Markups.xlsx"/>
+                    </Grid>
+
+                    <Grid Margin="0,4,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="Tên Dự Án: " VerticalAlignment="Center" Foreground="#475569" FontSize="11" Margin="0,0,8,0"/>
+                        <TextBox x:Name="txtProject" Grid.Column="1" Height="28" VerticalContentAlignment="Center" Padding="6,0" FontSize="11" Text="Solace Apartment (Hunter Precast / GWH)"/>
+                    </Grid>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                        <TextBlock Text="Định dạng quét: " VerticalAlignment="Center" Foreground="#475569" FontSize="11" Margin="0,0,12,0"/>
+                        <CheckBox x:Name="chkPdf" Content="PDF Markups (Bluebeam)" IsChecked="True" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                        <CheckBox x:Name="chkMsg" Content="Email Outlook (.msg / .eml)" IsChecked="True" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                        <CheckBox x:Name="chkTxt" Content="Text Notes (.txt / .md)" IsChecked="True" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- CARD 3: LOG & PROGRESS -->
+            <Border Grid.Row="2" Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,12">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    
+                    <TextBlock Grid.Row="0" Text="📊  Tiến Trình &amp; Nhật Ký Thời Gian Thực" FontWeight="Bold" Foreground="#0F172A" FontSize="12" Margin="0,0,0,6"/>
+                    
+                    <ProgressBar x:Name="progressBar" Grid.Row="1" Height="8" Margin="0,0,0,8" Value="0" Maximum="100" Background="#E2E8F0" Foreground="#2563EB"/>
+                    
+                    <TextBox x:Name="txtLog" Grid.Row="2" Background="#0F172A" Foreground="#E2E8F0" FontFamily="Consolas" FontSize="11" 
+                             IsReadOnly="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                             Padding="10" BorderThickness="0" TextWrapping="Wrap"/>
+                </Grid>
+            </Border>
+
+            <!-- BUTTON ACTIONS -->
+            <Grid Grid.Row="3">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Button x:Name="btnRun" Grid.Column="0" Content="🚀  BẮT ĐẦU TỔNG HỢP EXCEL" Style="{StaticResource PrimaryBtn}" Height="42" HorizontalAlignment="Left" Width="240"/>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <Button x:Name="btnOpenFile" Content="📂 Mở File Excel" Style="{StaticResource TealBtn}" Height="42" Margin="0,0,10,0" IsEnabled="False"/>
+                    <Button x:Name="btnOpenFolder" Content="📁 Mở Thư Mục" Style="{StaticResource SecondaryBtn}" Height="42" IsEnabled="False"/>
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>
