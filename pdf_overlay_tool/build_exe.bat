@@ -7,7 +7,7 @@ py -m pip install pyinstaller
 
 echo.
 echo Đang đóng gói PDF Overlay Tool thành file EXE độc lập...
-py -m PyInstaller --noconsole --onefile --name="PDF_Overlay_Tool" --collect-all customtkinter --collect-all cv2 --collect-all fitz run_app.py
+py -m PyInstaller --clean --noconfirm PDF_Overlay_Tool.spec
 
 echo.
 echo ========================================================

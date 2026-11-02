@@ -1,9 +1,16 @@
 # -*- mode: python ; coding: utf-8 -*-
-from PyInstaller.utils.hooks import collect_all
+import os
+import sys
+from PyInstaller.utils.hooks import collect_all, collect_submodules
+
+# Repo root chứa package hpce_core dùng chung
+REPO_ROOT = os.path.abspath(os.path.join(SPECPATH, '..'))
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
 
 datas = [('modules', 'modules'), ('app_icon.ico', '.')]
 binaries = []
-hiddenimports = []
+hiddenimports = collect_submodules('hpce_core')
 tmp_ret = collect_all('customtkinter')
 datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 tmp_ret = collect_all('cv2')
@@ -16,7 +23,7 @@ datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 
 a = Analysis(
     ['main.py'],
-    pathex=[],
+    pathex=[REPO_ROOT],
     binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,

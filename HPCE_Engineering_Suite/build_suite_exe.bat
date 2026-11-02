@@ -3,7 +3,7 @@ chcp 65001 >nul
 title Đóng gói HPCE Engineering Suite thành file EXE
 cd /d "%~dp0"
 echo Đang đóng gói HPCE Engineering Suite thành 1 file EXE độc lập...
-py -m PyInstaller --noconsole --onefile --name="HPCE_Engineering_Suite" --icon="app_icon.ico" --collect-all customtkinter --collect-all cv2 --collect-all fitz --collect-all openpyxl --add-data="modules;modules" --add-data="app_icon.ico;." main.py
+py -m PyInstaller --clean --noconfirm HPCE_Engineering_Suite.spec
 
 echo.
 echo ========================================================
