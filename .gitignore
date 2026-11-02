@@ -24,6 +24,7 @@ CAD_Batch_PDF/config.json
 
 # Output sinh tự động
 pdf_overlay_tool/samples/Overlay_Output/
+_test_env/
 
 # OS generated files
 Thumbs.db

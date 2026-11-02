@@ -17,10 +17,12 @@ try:
 except Exception:
     pass
 
-# Thêm thư mục hiện tại vào sys.path
+# Thêm thư mục hiện tại và repo root (chứa hpce_core) vào sys.path
 curr_dir = os.path.dirname(os.path.abspath(__file__))
-if curr_dir not in sys.path:
-    sys.path.insert(0, curr_dir)
+repo_root = os.path.dirname(curr_dir)
+for _p in (curr_dir, repo_root):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 from parsers import scan_review_folder
 from consolidator import consolidate_markups

@@ -17,6 +17,12 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
+# Thêm repo root (chứa hpce_core) vào sys.path
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.dirname(BASE_DIR)
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
+
 from cad_com_engine import (
     AutoCADBatchPlotter,
     list_available_ctb_files,

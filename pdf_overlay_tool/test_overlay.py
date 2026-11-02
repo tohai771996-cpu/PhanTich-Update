@@ -15,6 +15,13 @@ if sys.platform.startswith("win"):
         pass
 
 import fitz  # PyMuPDF
+
+# Thêm repo root (chứa hpce_core) vào sys.path
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.dirname(BASE_DIR)
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
+
 from core.matcher import find_drawing_pairs, clean_drawing_name
 from core.engine import process_single_pair, combine_pdf_files
 

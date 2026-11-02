@@ -12,10 +12,12 @@ if sys.platform.startswith("win"):
     except Exception:
         pass
 
-# Thêm thư mục hiện tại vào sys.path để import tương đối chuẩn xác
+# Thêm thư mục hiện tại và repo root (chứa hpce_core) vào sys.path
 current_dir = os.path.dirname(os.path.abspath(__file__))
-if current_dir not in sys.path:
-    sys.path.insert(0, current_dir)
+repo_root = os.path.dirname(current_dir)
+for _p in (current_dir, repo_root):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 from gui.app import main
 

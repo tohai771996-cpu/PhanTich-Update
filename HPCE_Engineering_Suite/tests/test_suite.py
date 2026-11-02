@@ -13,8 +13,10 @@ if sys.platform.startswith("win"):
         pass
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-if BASE_DIR not in sys.path:
-    sys.path.insert(0, BASE_DIR)
+REPO_ROOT = os.path.dirname(BASE_DIR)
+for _p in (BASE_DIR, REPO_ROOT):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 from core.config_store import ConfigStore
 from core.module_manager import ModuleManager
