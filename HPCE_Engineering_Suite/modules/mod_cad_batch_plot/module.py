@@ -11,14 +11,14 @@ import customtkinter as ctk
 from core.base_module import BaseModule
 from gui.widgets import FolderPicker, ConsoleLog, CardFrame, StatusBadge
 from gui.theme import Theme
-from .cad_com_engine import (
+from hpce_core.cad import (
     AutoCADBatchPlotter,
     find_accoreconsole_exe,
     list_available_ctb_files,
     list_available_pc3_files,
     list_paper_size_modes,
+    merge_pdfs_with_bookmarks,
 )
-from .pdf_merger import merge_pdfs_with_bookmarks
 
 class CADBatchPlotModule(BaseModule):
     module_id = "cad_batch_plot"

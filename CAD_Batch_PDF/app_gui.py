@@ -23,15 +23,15 @@ REPO_ROOT = os.path.dirname(BASE_DIR)
 if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
 
-from cad_com_engine import (
+from hpce_core.cad import (
     AutoCADBatchPlotter,
     list_available_ctb_files,
     list_available_pc3_files,
     list_paper_size_modes,
     ensure_custom_ctb_installed,
     get_autocad_plot_styles_dir,
+    merge_pdfs_with_bookmarks,
 )
-from pdf_merger import merge_pdfs_with_bookmarks
 
 
 CONFIG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
