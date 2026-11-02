@@ -9,8 +9,7 @@ import time
 from tkinter import filedialog, messagebox
 import customtkinter as ctk
 
-from core.matcher import find_drawing_pairs
-from core.engine import process_single_pair, combine_pdf_files
+from hpce_core.overlay import find_drawing_pairs, process_single_pair, combine_pdf_files
 
 
 class PDFOverlayApp(ctk.CTk):

@@ -22,8 +22,12 @@ REPO_ROOT = os.path.dirname(BASE_DIR)
 if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
 
-from core.matcher import find_drawing_pairs, clean_drawing_name
-from core.engine import process_single_pair, combine_pdf_files
+from hpce_core.overlay import (
+    find_drawing_pairs,
+    clean_drawing_name,
+    process_single_pair,
+    combine_pdf_files,
+)
 
 def create_sample_pdf(filepath, is_new=False, shift_x=0, shift_y=0):
     """Tạo file PDF mẫu kỹ thuật giả lập để test"""

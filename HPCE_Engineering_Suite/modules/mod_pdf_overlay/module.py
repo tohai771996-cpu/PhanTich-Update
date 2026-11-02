@@ -10,8 +10,7 @@ import customtkinter as ctk
 from core.base_module import BaseModule
 from gui.widgets import FolderPicker, ConsoleLog, CardFrame, StatusBadge
 from gui.theme import Theme
-from .matcher import find_drawing_pairs
-from .engine import process_single_pair, combine_pdf_files
+from hpce_core.overlay import find_drawing_pairs, process_single_pair, combine_pdf_files
 
 class PDFOverlayModule(BaseModule):
     module_id = "pdf_overlay"
