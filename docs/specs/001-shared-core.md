@@ -2,7 +2,7 @@
 
 | Trường | Giá trị |
 | :--- | :--- |
-| Trạng thái | **DRAFT — chờ duyệt Tầng 4** |
+| Trạng thái | **DONE — hoàn tất Phase 1, tag `v1.1-shared-core`** |
 | Chủ trì | OpenCode |
 | Review | Gemini (logic CAD/PDF), User (quyết định phạm vi) |
 | Baseline | tag `v1.0-baseline` (commit `852013a`) |
@@ -267,61 +267,61 @@ code, và đường đóng gói EXE rõ ràng nhất. Chi phí chỉ là sửa i
 
 ### T0 — Bootstrap đường dẫn (không đổi logic)
 
-- [ ] Thêm `REPO_ROOT` vào 9 entry point như mục 3.4.
-- [ ] Thêm `_test_env/` vào `.gitignore`.
-- [ ] Chạy lại 3 test cũ → phải vẫn xanh (chưa move gì).
+- [x] Thêm `REPO_ROOT` vào 9 entry point như mục 3.4.
+- [x] Thêm `_test_env/` vào `.gitignore`.
+- [x] Chạy lại 3 test cũ → phải vẫn xanh (chưa move gì).
 
 **Nghiệm thu bằng tiếng người:** "Mở app bằng 3 cách (Suite, Overlay, Markup) vẫn chạy
 y như trước; git không thấy file lạ."
 
 ### T1 — Overlay → `hpce_core/overlay/`
 
-- [ ] `git mv pdf_overlay_tool/core/{matcher,aligner,engine}.py hpce_core/overlay/`
-- [ ] Tạo `hpce_core/__init__.py`, `hpce_core/overlay/__init__.py` (API mục 3.2).
-- [ ] Xóa `pdf_overlay_tool/core/__init__.py` + thư mục rỗng.
-- [ ] Sửa import: `gui/app.py`, `test_overlay.py`, `modules/mod_pdf_overlay/module.py`.
-- [ ] Xóa 3 file trùng trong `modules/mod_pdf_overlay/`.
-- [ ] Chạy `test_overlay.py` + `test_suite.py`.
+- [x] `git mv pdf_overlay_tool/core/{matcher,aligner,engine}.py hpce_core/overlay/`
+- [x] Tạo `hpce_core/__init__.py`, `hpce_core/overlay/__init__.py` (API mục 3.2).
+- [x] Xóa `pdf_overlay_tool/core/__init__.py` + thư mục rỗng.
+- [x] Sửa import: `gui/app.py`, `test_overlay.py`, `modules/mod_pdf_overlay/module.py`.
+- [x] Xóa 3 file trùng trong `modules/mod_pdf_overlay/`.
+- [x] Chạy `test_overlay.py` + `test_suite.py`.
 
 **Nghiệm thu:** "Chạy overlay trên 2 PDF mẫu ra đúng 2 file đỏ + 1 file gộp có bookmark;
 Suite vẫn nạp module Overlay."
 
 ### T2 — CAD → `hpce_core/cad/`
 
-- [ ] `git mv CAD_Batch_PDF/{cad_com_engine,pdf_merger}.py hpce_core/cad/`
-- [ ] Tạo `hpce_core/cad/__init__.py`.
-- [ ] Sửa import: `CAD_Batch_PDF/app_gui.py`, `modules/mod_cad_batch_plot/module.py`.
-- [ ] Xóa 2 file trùng trong `modules/mod_cad_batch_plot/`.
-- [ ] Import smoke + mở tab CAD trong Suite.
+- [x] `git mv CAD_Batch_PDF/{cad_com_engine,pdf_merger}.py hpce_core/cad/`
+- [x] Tạo `hpce_core/cad/__init__.py`.
+- [x] Sửa import: `CAD_Batch_PDF/app_gui.py`, `modules/mod_cad_batch_plot/module.py`.
+- [x] Xóa 2 file trùng trong `modules/mod_cad_batch_plot/`.
+- [x] Import smoke + mở tab CAD trong Suite.
 
 **Nghiệm thu:** "Mở tab In CAD, danh sách `.ctb`/`.pc3` vẫn hiện đúng; không cần AutoCAD
 để test import."
 
 ### T3 — Markup → `hpce_core/markup/`
 
-- [ ] `git mv HPCE_Markup_Consolidator/{parsers,consolidator,excel_exporter}.py hpce_core/markup/`
-- [ ] Tạo `hpce_core/markup/__init__.py`.
-- [ ] Sửa import: `main.py`, `app_gui.py`, `modules/mod_markup_consolidator/module.py`.
-- [ ] Xóa 3 file trùng trong `modules/mod_markup_consolidator/`.
-- [ ] Chạy `py main.py --help` và import smoke.
+- [x] `git mv HPCE_Markup_Consolidator/{parsers,consolidator,excel_exporter}.py hpce_core/markup/`
+- [x] Tạo `hpce_core/markup/__init__.py`.
+- [x] Sửa import: `main.py`, `app_gui.py`, `modules/mod_markup_consolidator/module.py`.
+- [x] Xóa 3 file trùng trong `modules/mod_markup_consolidator/`.
+- [x] Chạy `py main.py --help` và import smoke.
 
 **Nghiệm thu:** "Launcher `.exe` cũ vẫn gọi được `main.py --cli`; tab Tổng hợp ý kiến
 vẫn render."
 
 ### T4 — Build & đóng gói
 
-- [ ] Cập nhật 2 `.spec` (`pathex`, `collect_submodules`).
-- [ ] Cập nhật 2 `.bat` (`--paths ".." --collect-submodules hpce_core`).
-- [ ] Xóa `dist/`, `build/`; build `--clean --noconfirm` cả 2.
-- [ ] Chạy EXE Suite (4 tab) + EXE Overlay (samples).
+- [x] Cập nhật 2 `.spec` (`pathex`, `collect_submodules`).
+- [x] Cập nhật 2 `.bat` (`--paths ".." --collect-submodules hpce_core`).
+- [x] Xóa `dist/`, `build/`; build `--clean --noconfirm` cả 2.
+- [x] Chạy EXE Suite (4 tab) + EXE Overlay (samples).
 
 **Nghiệm thu:** "EXE trên Desktop mở được, không lỗi `ModuleNotFoundError`."
 
 ### T5 — Docs & chốt
 
-- [ ] Cập nhật `AGENTS.md`, `docs/COORDINATION.md`: `shared/hpce_core/` → `hpce_core/`.
-- [ ] Ghi handoff `docs/handoffs/2026-11-02-phase1-shared-core.md`.
-- [ ] `git status` sạch; tag `v1.1-shared-core`.
+- [x] Cập nhật `AGENTS.md`, `docs/COORDINATION.md`: `shared/hpce_core/` → `hpce_core/`.
+- [x] Ghi handoff `docs/handoffs/2026-11-02-phase1-shared-core.md`.
+- [x] `git status` sạch; tag `v1.1-shared-core`.
 
 ### Thứ tự commit (mỗi commit phải xanh)
 
@@ -386,11 +386,11 @@ py test_overlay.py
 
 Đánh dấu để tôi bắt đầu code:
 
-- [ ] **Q1:** Dùng `hpce_core/` top-level (thay vì `shared/hpce_core/`).
-- [ ] **Q2:** Không giữ shim tương thích, xóa hẳn bản cũ.
-- [ ] **Q3:** Build lại 2 EXE ngay trong Phase 1.
-- [ ] **Q4:** Giữ `test_overlay.py` tại chỗ, gộp runner ở Phase 2.
-- [ ] **Q5:** Không đổi tên file logic.
-- [ ] **Duyệt toàn bộ Task T0–T5 và thứ tự commit.**
+- [x] **Q1:** Dùng `hpce_core/` top-level (thay vì `shared/hpce_core/`).
+- [x] **Q2:** Không giữ shim tương thích, xóa hẳn bản cũ.
+- [x] **Q3:** Build lại 2 EXE ngay trong Phase 1.
+- [x] **Q4:** Giữ `test_overlay.py` tại chỗ, gộp runner ở Phase 2.
+- [x] **Q5:** Không đổi tên file logic.
+- [x] **Duyệt toàn bộ Task T0–T5 và thứ tự commit.**
 
 Sau khi duyệt, tôi thực thi đúng thứ tự T0 → T5, dừng lại báo kết quả sau mỗi commit.

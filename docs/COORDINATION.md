@@ -1,7 +1,7 @@
 # COORDINATION — Bảng điều phối Gemini ↔ OpenCode
 
 Cập nhật lần cuối: 2026-11-02
-Trạng thái: **Phase 0 — đóng băng baseline**
+Trạng thái: **Phase 1 — `hpce_core` dùng chung hoàn tất (tag `v1.1-shared-core`)**
 
 ## 1. Bảng claim file (điền trước khi sửa)
 
@@ -17,7 +17,7 @@ Quy ước trạng thái: `claimed` → `in-progress` → `review` → `done`.
 | :--- | :--- | :--- | :--- |
 | `HPCE_Engineering_Suite/` | OpenCode | Gemini | OpenCode |
 | `CAD_Batch_PDF/`, `pdf_overlay_tool/`, `HPCE_Markup_Consolidator/` | OpenCode | Gemini | OpenCode |
-| `shared/hpce_core/` (Phase 1) | OpenCode | Gemini | OpenCode |
+| `hpce_core/` (Phase 1) | OpenCode | Gemini | OpenCode |
 | `GEMINI.md` (Mục II) | Gemini | OpenCode | Gemini |
 | 7 skill Revit (`~/.gemini/config/skills`) | Gemini | OpenCode | Gemini |
 | `docs/specs/`, `docs/handoffs/` | Cả hai | Cả hai | Người tạo spec/handoff |
@@ -28,7 +28,7 @@ Quy ước trạng thái: `claimed` → `in-progress` → `review` → `done`.
 | Phase | Nội dung | Chủ trì | Trạng thái |
 | :--- | :--- | :--- | :--- |
 | 0 | Đóng băng baseline, gitignore, tách token | OpenCode | ✅ done |
-| 1 | Tách `shared/hpce_core/`, bỏ 8 file trùng | OpenCode | ⏳ chờ spec |
+| 1 | Tách `hpce_core/`, bỏ 8 file trùng | OpenCode | ✅ done (tag `v1.1-shared-core`) |
 | 2 | Lấp lỗ hổng test (overlay, CAD plot, markup) | OpenCode | ⏳ |
 | 3 | Track Revit: áp dụng rule 17–20 | Gemini | ⏳ |
 | 4 | Module `mod_revit_bridge` gọi Revit MCP | Cả hai | ⏳ |
@@ -51,7 +51,7 @@ Mỗi task tạo `docs/handoffs/YYYY-MM-DD-<task>.md`:
 
 | Điểm nóng | Rủi ro | Cách xử lý |
 | :--- | :--- | :--- |
-| 8 file logic trùng giữa tool standalone và `modules/` | Sửa 1 bên, bên kia lệch | Phase 1 gộp vào `shared/hpce_core/` |
+| 8 file logic trùng giữa tool standalone và `modules/` | Sửa 1 bên, bên kia lệch | Đã gộp vào `hpce_core/` ở Phase 1 |
 | `MainWindow.xaml` root vs `HPCE_Markup_Consolidator/` | Sửa nhầm bản stale | Đã xóa bản root ở Phase 0 |
 | `GEMINI.md` Mục II | Hai agent cùng ghi → conflict | Chỉ Gemini ghi |
 | `dist/`, `build/` (~382 MB) | Repo phình, push chậm | Đã ignore |

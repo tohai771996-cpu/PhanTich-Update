@@ -30,7 +30,7 @@ OpenCode đề xuất qua `docs/handoffs/`, không sửa trực tiếp.
 1. **Một file — một người viết.** Claim trong `docs/COORDINATION.md` trước khi sửa.
 2. **Spec trước, code sau.** Task > 30 phút phải có file trong `docs/specs/`.
 3. **Nhánh riêng:** `oc/<task>` hoặc `gemini/<task>`; không commit thẳng `main`.
-4. **Không nhân bản logic.** Code dùng chung nằm ở `shared/hpce_core/` (Phase 1).
+4. **Không nhân bản logic.** Code dùng chung nằm ở `hpce_core/` (Phase 1: `overlay/`, `cad/`, `markup/`).
 5. **Definition of Done:** test xanh + bằng chứng + docs cập nhật + không lệch bản trùng.
 
 ## 4. Lệnh kiểm chứng
