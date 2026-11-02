@@ -27,9 +27,11 @@ if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
 
 # Import core engines
-from parsers import scan_review_folder
-from consolidator import consolidate_markups
-from excel_exporter import export_consolidation_to_excel
+from hpce_core.markup import (
+    scan_review_folder,
+    consolidate_markups,
+    export_consolidation_to_excel,
+)
 
 
 class MarkupConsolidatorApp:

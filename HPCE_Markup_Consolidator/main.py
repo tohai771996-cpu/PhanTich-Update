@@ -24,9 +24,11 @@ for _p in (curr_dir, repo_root):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from parsers import scan_review_folder
-from consolidator import consolidate_markups
-from excel_exporter import export_consolidation_to_excel
+from hpce_core.markup import (
+    scan_review_folder,
+    consolidate_markups,
+    export_consolidation_to_excel,
+)
 
 
 def run_cli(folder, exclude_authors=None, output_filename=None, project_name=None):

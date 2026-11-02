@@ -11,9 +11,11 @@ import customtkinter as ctk
 from core.base_module import BaseModule
 from gui.widgets import FolderPicker, ConsoleLog, CardFrame, StatusBadge
 from gui.theme import Theme
-from .parsers import scan_review_folder
-from .consolidator import consolidate_markups
-from .excel_exporter import export_consolidation_to_excel
+from hpce_core.markup import (
+    scan_review_folder,
+    consolidate_markups,
+    export_consolidation_to_excel,
+)
 
 class MarkupConsolidatorModule(BaseModule):
     module_id = "markup_consolidator"
