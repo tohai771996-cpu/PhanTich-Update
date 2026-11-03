@@ -7,8 +7,13 @@
 | Người review ban đầu | OpenCode (`docs/handoffs/2026-11-03-clone-shop-drawing-p0.md`) |
 | Tool gốc v1.0 (Giữ nguyên 100%) | `Z:\PROJECTS\HPCE\0001-REVIT FAMILY\pyHD\HT Tool.extension\HT Tool.Tab\Precast.panel\Clone Shop Drawing.pushbutton` |
 | Tool mới v2.0 (Triển khai & Vá P0) | `Z:\PROJECTS\HPCE\0001-REVIT FAMILY\pyHD\HT Tool.extension\HT Tool.Tab\Precast Model.panel\Clone Shop Drawing 2.0.pushbutton` |
-| Trạng thái | ✅ **Hoàn tất & Đã kiểm chứng (Pass AC-1 .. AC-7)** |
-| Git Commit HT-Tool | `13406d8` (Tạo v2.0) & `e1c7826` (Triển khai 5 lỗi P0) |
+| Trạng thái | ✅ **Hoàn tất & Đã kiểm chứng (Pass AC-1 .. AC-7 + Open Log)** |
+| Git Commit HT-Tool | `13406d8` (Tạo v2.0), `e1c7826` (Vá P0), `e5c58b1` (Open Log & Real-time Logger) |
+
+---
+
+## 0. Quy tắc Bất biến
+Theo chỉ đạo của người dùng: **Từ nay toàn bộ mọi nâng cấp và chỉnh sửa sẽ tập trung 100% trên bản v2.0** (`Precast Model.panel\Clone Shop Drawing 2.0.pushbutton`), giữ nguyên v1.0 làm baseline đối chứng.
 
 ---
 
@@ -56,6 +61,16 @@ Theo yêu cầu của người dùng:
 - **Xử lý:**
   - Trong `_sync_view_and_viewport_properties`: truyền `src_asm_name` và `dst_asm_name`. Khi gán `VIEW_DESCRIPTION`, tự động thay thế chuỗi tên panel nguồn thành tên panel đích.
   - Trong `CloneShopDrawingWindow`: thêm hàm `_get_target_pool(self)`. Lấy danh sách targets từ toàn bộ pool dữ liệu (`all_assemblies`, `all_sheets`, `all_views`) thay vì chỉ lấy từ `filtered_targets`. Khi người dùng lọc tìm kiếm bằng từ khóa, các target đã tick trước đó không bị mất.
+
+---
+
+### 2.5 Tính năng Bổ sung: Real-time Diagnostic Logger & Nút "Mở Log" (Open Log)
+- **Nhu cầu:** Giúp người dùng theo dõi chi tiết từng bước tool chạy (từng view, số lượng dim tạo/bỏ qua, thời gian thực thi, lỗi nếu có).
+- **Triển khai:**
+  - File log lưu trực tiếp tại `clone_v2_debug.log` trong thư mục tool (tự động fallback `%TEMP%` nếu ổ mạng bị khóa ghi).
+  - Giao diện `ui.xaml`: Thêm nút `[📄 Mở Log]` (`btnOpenLog`) ở Footer cạnh nút Đóng.
+  - Hộp thoại kết thúc: Tích hợp Command Link `[📄 Mở File Log Chi Tiết]` cho phép mở file log ngay bằng Notepad chỉ với 1 click.
+  - Tự động ghi chép timestamp `[YYYY-MM-DD HH:MM:SS] [INFO/WARN/ERROR]` cho từng Assembly, từng Sheet, từng cặp View, các lỗi bị rollback và thời gian thực thi (giây).
 
 ---
 
