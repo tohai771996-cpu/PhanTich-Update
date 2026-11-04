@@ -8,8 +8,8 @@
 | Tool mới v3.0 | `Z:\PROJECTS\HPCE\0001-REVIT FAMILY\pyHD\HT Tool.extension\HT Tool.Tab\Precast Model.panel\Clone Shop Drawing 3.0.pushbutton` |
 | Tool v2.0 (Lưu trữ đối chứng) | `Precast Model.panel\Clone Shop Drawing 2.0.pushbutton` |
 | Tool v1.0 (Nguyên bản giữ nguyên) | `Precast.panel\Clone Shop Drawing.pushbutton` |
-| Trạng thái | ✅ **Hoàn tất & Đã kiểm chứng Runtime trên Revit 2024 (Port 48885)** |
-| Git Commit HT-Tool | `e5a2d6a` (Khởi tạo & Hoàn thiện v3.0) |
+| Trạng thái | ✅ **Hoàn tất & Đã kiểm chứng Toàn diện 4 View trên Revit 2024 (Port 48885)** |
+| Git Commit HT-Tool | `e5a2d6a` (Khởi tạo v3.0), `cbeb49d` (Fix nhãn ribbon), `d7bd8dd` (Loại trừ Legend khỏi Detail Number) |
 
 ---
 
@@ -51,6 +51,24 @@ Sau đợt rà soát sâu từ Opus và định hướng thực chiến cho dự
   Running clone_single_view_pair on REO...
   Clone Stats REO: {'error': None, 'spots': 0, 'tags': 0, 'dims': 2, 'details_2d': 74, 'status': 'ok'}
   ```
+* **Kết quả kiểm tra View SECTION A (`GFC205` $\rightarrow$ `GFC212`):**
+  ```text
+  Running clone_single_view_pair on SECTION A...
+  Clone Stats Section A: {'error': None, 'spots': 0, 'tags': 0, 'dims': 6, 'details_2d': 24, 'status': 'ok'}
+  - Khớp 100% số lượng: 6/6 Đường Dim (Multi-seg 7, 3, 2, 5 segs, 400mm, 1000mm) + 22 Family 2D + 5 Text Notes ('NF', 'FF', '12N28 VERTICAL BARS', 'N12 TIES', '4/T70').
+  ```
+* **Kết quả kiểm tra View SECTION B (`GFC205` $\rightarrow$ `GFC212`):**
+  ```text
+  Running clone_single_view_pair on SECTION B...
+  Clone Stats Section B: {'error': None, 'spots': 0, 'tags': 0, 'dims': 4, 'details_2d': 22, 'status': 'ok'}
+  - Khớp 100% số lượng: 4/4 Đường Dim (Multi-seg 5, 2 segs, 400mm, 1000mm) + 22 Family 2D + 3 Text Notes ('NF', 'FF', '4/V70').
+  ```
+* **Đồng bộ Tọa độ Khung Viewport & Detail Number trên Sheet:**
+  - View Detail `[1] REO`: Khớp BoxCenter `(5.707, 0.336)`
+  - View Detail `[2] PLAN`: Khớp BoxCenter `(5.375, 0.360)`
+  - View Detail `[B] B`: Khớp BoxCenter `(6.016, 0.495)`
+  - View Detail `[A] A`: Khớp BoxCenter `(6.064, 0.265)`
+  - View Detail `[] CENTRE OF GRAVITY`: Khớp BoxCenter `(6.356, 0.184)`, không bị dính Detail Number tạm.
 * **Kiểm tra File Log Cục bộ:**
   - File tạo tự động tại: `C:\Users\HAI\AppData\Local\HPCE\Logs\clone_v3_debug.log`.
   - Ghi nhận đầy đủ thông tin runtime với timestamp chuẩn xác.
