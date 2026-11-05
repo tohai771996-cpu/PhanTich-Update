@@ -5,6 +5,7 @@ Tích hợp AutoCAD Core Console (accoreconsole.exe) siêu tốc đa nhân.
 """
 import os
 import threading
+import traceback
 from tkinter import messagebox
 import customtkinter as ctk
 
@@ -304,44 +305,71 @@ class CADBatchPlotModule(BaseModule):
         self.console.log(f"\nBẮT ĐẦU IN HÀNG LOẠT {total} FILE CAD...")
         os.makedirs(out_dir, exist_ok=True)
 
-        plotter = AutoCADBatchPlotter(
-            ctb_file=ctb,
-            pc3_device=pc3,
-            paper_size_mode=paper,
-            log_callback=self.console.log
-        )
-
         all_pdf_results = []
-        for i, dwg_path in enumerate(files):
-            idx = i + 1
-            fname = os.path.basename(dwg_path)
-            self.ctx.show_status(f"Đang in [{idx}/{total}]: {fname}")
-            self.console.log(f"[{idx}/{total}] Đang xử lý: {fname}")
+        failed_files = 0
+        fatal_error = None
 
-            try:
-                res = plotter.process_dwg_file(dwg_path, out_dir)
-                all_pdf_results.extend(res)
-            except Exception as e:
-                self.console.log(f"  [LỖI]: {e}")
+        try:
+            # API hiện tại của hpce_core.cad.AutoCADBatchPlotter:
+            # - __init__ chỉ nhận log_callback
+            # - process_dwg_file nhận pc3_name / ctb_name / exclude_keywords / paper_mode
+            plotter = AutoCADBatchPlotter(log_callback=self.console.log)
+            plotter.connect()
 
-            self.progress_bar.set((idx / float(total)) * (0.85 if merge else 1.0))
+            for i, dwg_path in enumerate(files, start=1):
+                fname = os.path.basename(dwg_path)
+                self.ctx.show_status(f"Đang in [{i}/{total}]: {fname}")
+                self.console.log(f"[{i}/{total}] Đang xử lý: {fname}")
 
-        if merge and all_pdf_results:
-            self.console.log(f"\nĐang gộp {len(all_pdf_results)} bản vẽ PDF vào: {mname}...")
-            comb_path = os.path.join(out_dir, mname)
-            try:
-                merge_pdfs_with_bookmarks(all_pdf_results, comb_path, log_callback=self.console.log)
-                self.console.log(f"-> Gộp PDF thành công!")
-            except Exception as ce:
-                self.console.log(f"  [LỖI GỘP PDF]: {ce}")
+                try:
+                    res = plotter.process_dwg_file(
+                        dwg_path=dwg_path,
+                        temp_dir=out_dir,
+                        file_index=i,
+                        pc3_name=pc3,
+                        ctb_name=ctb,
+                        exclude_keywords=[],
+                        paper_mode=paper,
+                    )
+                    all_pdf_results.extend(res)
+                except Exception as e:
+                    failed_files += 1
+                    self.console.log(f"  [LỖI]: {e}")
 
-        self.progress_bar.set(1.0)
-        self.console.log(f"HOÀN THÀNH IN HÀNG LOẠT! Tổng số trang: {len(all_pdf_results)}\n")
-        self.ctx.show_status(f"In hoàn tất: {len(all_pdf_results)} trang PDF.")
-        self.is_processing = False
-        self.btn_run.configure(state="normal", text="🚀 BẮT ĐẦU XUẤT PDF HÀNG LOẠT")
-        self.btn_open_out.configure(state="normal")
-        self.ctx.show_toast("In AutoCAD Hoàn Tất!", f"Đã xuất thành công {len(all_pdf_results)} trang PDF.", bar_type="success")
+                self.progress_bar.set((i / float(total)) * (0.85 if merge else 1.0))
+
+            if merge and all_pdf_results:
+                self.console.log(f"\nĐang gộp {len(all_pdf_results)} bản vẽ PDF vào: {mname}...")
+                comb_path = os.path.join(out_dir, mname)
+                try:
+                    merge_pdfs_with_bookmarks(all_pdf_results, comb_path, log_callback=self.console.log)
+                    self.console.log("-> Gộp PDF thành công!")
+                except Exception as ce:
+                    self.console.log(f"  [LỖI GỘP PDF]: {ce}")
+
+            self.progress_bar.set(1.0)
+            summary = f"HOÀN THÀNH IN HÀNG LOẠT! Tổng số trang: {len(all_pdf_results)}"
+            if failed_files:
+                summary += f" | {failed_files}/{total} file lỗi"
+            self.console.log(summary + "\n")
+            self.ctx.show_status(f"In hoàn tất: {len(all_pdf_results)} trang PDF.")
+        except Exception as e:
+            fatal_error = e
+            self.console.log(f"\n[LỖI NGHIÊM TRỌNG]: {e}")
+            self.console.log(traceback.format_exc())
+            self.ctx.show_status("In thất bại — xem log để biết chi tiết.")
+        finally:
+            # Luôn mở khóa UI, kể cả khi luồng nền crash trước khi vào vòng lặp.
+            self.is_processing = False
+            self.btn_run.configure(state="normal", text="🚀 BẮT ĐẦU XUẤT PDF HÀNG LOẠT")
+            self.btn_open_out.configure(state="normal")
+            if fatal_error is None:
+                msg = f"Đã xuất thành công {len(all_pdf_results)} trang PDF."
+                if failed_files:
+                    msg += f" ({failed_files} file lỗi, xem log)"
+                self.ctx.show_toast("In AutoCAD Hoàn Tất!", msg, bar_type="success")
+            else:
+                self.ctx.show_toast("In AutoCAD Thất Bại", str(fatal_error), bar_type="error")
 
     def _open_output(self):
         p = self.picker_out.get_path()
