@@ -33,6 +33,11 @@ Xây dựng mới công cụ pyRevit **Copy Assembly Components** trong panel `P
 - **Test Batch Copy & Chống trùng lặp (`verify_tool_port_48886.py`):**
   - **Pass 1 (`GFP003` $\rightarrow$ `GFP006` & `GFP013`):** Tạo mới `50` cấu kiện trên `GFP006` (bỏ qua `8` cấu kiện trùng), tạo mới `54` cấu kiện trên `GFP013` (bỏ qua `4` cấu kiện trùng), tự động gộp vào Assembly đích (`GFP006: 46 -> 96`, `GFP013: 32 -> 86`).
   - **Pass 2 (Kiểm tra tính lũy đẳng / chống trùng `< 25mm`):** Chạy lại lần 2 trên cùng bộ đích: `created_total = 0`, `skipped_total = 116` (`100%` cấu kiện trùng được nhận diện và bỏ qua).
+- **Test Tường Cong (`DB.Arc` / `CylindricalFace`) trên `L1P001`, `L1P002` và `L2P002`:**
+  - Nâng cấp hệ trục tọa độ lên **Universal Curvilinear Coordinate Frame $(u, v, w)$** hỗ trợ tự động cả Tường Thẳng (`Line`) và Tường Cong (`Arc` với chiều dài cung $u = R_0\alpha$, độ dày hướng tâm $v = \pm(r - R_0)$, và hệ cơ sở động $(\vec{e}_u(\alpha), \vec{e}_v(\alpha), \vec{e}_w)$).
+  - Kết hợp cơ chế đặt 3 tầng: `CylindricalFace` (kèm xoay bù quanh pháp tuyến mặt trụ) $\rightarrow$ `PlanarFace` $\rightarrow$ `EphemeralReferencePlane` (tạo mặt phẳng tham chiếu tạm thời tại đúng $(P_d, \vec{n}_d)$ rồi xóa ngay cho các phụ kiện nằm trong hốc âm `TB1` hoặc cạnh vát).
+  - **Kết quả test `L1P001` (Thẳng, `738mm`) $\rightarrow$ `L2P002` (Cong, `R=1850mm, L=2906mm`):** Tạo mới `19/19` cấu kiện uốn theo mặt cong (`MaxPtErr = 0.0000 ft`, `MinHandDot = 1.0000`, `MinTrZDot = 1.0000`).
+  - **Kết quả test & áp dụng thực tế `L1P002` (Cong, `R=1850mm, H=4300mm`, `29` comps) $\rightarrow$ `L2P002` (Cong, `R=1850mm, H=3180mm`):** Tạo mới `29/29` cấu kiện (`MaxPtErr = 0.0070 ft`, `MinHandDot = 0.9873`, `MinTrZDot = 0.9936`) và gộp vào Assembly `L2P002` thành công.
 
 ## 5. Vấn đề mở
 - Không có.
