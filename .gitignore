@@ -26,6 +26,7 @@ HPCE_Engineering_Suite/modules/*/config.json
 # Output sinh tự động
 pdf_overlay_tool/samples/Overlay_Output/
 _test_env/
+backups/
 
 # OS generated files
 Thumbs.db
