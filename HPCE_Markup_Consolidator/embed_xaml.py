@@ -80,7 +80,7 @@ namespace HPCEMarkupConsolidator {{
             _btnOpenFolder = (Button)_mainWindow.FindName("btnOpenFolder");
             var btnBrowse = (Button)_mainWindow.FindName("btnBrowse");
 
-            string defaultFolder = @"C:\\Users\\HAI\\HPCE Pty Ltd\\Projects - Documents\\HPCE\\261125_GWH - Hunter Precast\\ACAD\\Incoming\\Hunter Precast\\Solace\\3.Shop Drawing\\Ground Floor\\16.10.26 Review GF\\Hai Comments";
+            string defaultFolder = @"C:\\Users\\HAI\\HPCE Pty Ltd\\Projects - Documents\\HPCE\\261125_GWH - Hunter Precast\\ACAD\\Incoming\\Hunter Precast\\Solace\\3.Shop Drawing\\Ground Floor\\10.11.26 Review GF reIFA\\Combine";
             if (Directory.Exists(defaultFolder)) {{
                 _txtFolder.Text = defaultFolder;
             }} else {{
@@ -172,7 +172,7 @@ namespace HPCEMarkupConsolidator {{
 
                 var psi = new ProcessStartInfo();
                 psi.FileName = "py.exe";
-                psi.Arguments = string.Format("\\\"{0}\\\" --cli -f \\\"{1}\\\" -e \\\"{2}\\\" -o \\\"{3}\\\" -p \\\"{4}\\\"", 
+                psi.Arguments = string.Format("\\\"{{0}}\\\" --cli -f \\\"{{1}}\\\" -e \\\"{{2}}\\\" -o \\\"{{3}}\\\" -p \\\"{{4}}\\\"", 
                     scriptPath, folder, exclude, outName, projName);
                 psi.UseShellExecute = false;
                 psi.CreateNoWindow = true;

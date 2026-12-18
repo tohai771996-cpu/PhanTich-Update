@@ -52,6 +52,24 @@ def run_tests():
     assert expected_ids.issubset(loaded_ids), f"Thiếu module! Expected: {expected_ids}, Loaded: {loaded_ids}"
     print("  -> Tất cả 4 Module đã được nạp thành công 100%!")
 
+    print("\n>>> [TEST 3]: Kiểm tra hợp đồng API CAD Batch Plot...")
+    import inspect
+    from hpce_core.cad import AutoCADBatchPlotter
+
+    # module.py gọi đúng các keyword này; nếu engine đổi chữ ký, test sẽ gãy ngay.
+    inspect.signature(AutoCADBatchPlotter.__init__).bind(None, log_callback=print)
+    inspect.signature(AutoCADBatchPlotter.process_dwg_file).bind(
+        None,
+        dwg_path="x",
+        temp_dir="y",
+        file_index=1,
+        pc3_name="p",
+        ctb_name="c",
+        exclude_keywords=[],
+        paper_mode="Auto",
+    )
+    print("  -> API CAD Batch Plot khớp với module.py!")
+
     print("\n==========================================")
     print("SUITE ARCHITECTURE VERIFICATION PASSED!")
     print("==========================================")

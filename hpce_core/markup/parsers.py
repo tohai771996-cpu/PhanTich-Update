@@ -21,6 +21,18 @@ except ImportError:
     extract_msg = None
 
 
+def is_stamp_noise(content, author=""):
+    """Lọc bỏ các text rác từ Review Stamp (ngày tháng, tên người review, checkbox x/ok)."""
+    c = (content or "").strip()
+    if not c or c.lower() in ["x", "v", "ok", "yes", "no"]:
+        return True
+    if re.match(r"^\d{2}/\d{2}/\d{4}$", c):  # e.g. 05/11/2026
+        return True
+    if author and c.lower() == author.replace(".", " ").lower():  # e.g. 'Lyndsey Terry' == 'Lyndsey.Terry'
+        return True
+    return False
+
+
 def guess_consultant(file_name, author="", text_sample=""):
     """Dự đoán đơn vị tư vấn (Consultant) dựa trên tên file, tác giả và nội dung."""
     fn_upper = (file_name or "").upper()
@@ -28,7 +40,7 @@ def guess_consultant(file_name, author="", text_sample=""):
     txt_upper = (text_sample or "").upper()
     combined = f"{fn_upper} {auth_upper} {txt_upper}"
 
-    if any(k in combined for k in ["HUNTER PRECAST", "BEN HARRAGON", "HUNTERPRECAST", "@HUNTERPRECAST"]):
+    if any(k in combined for k in ["HUNTER PRECAST", "BEN HARRAGON", "HUNTERPRECAST", "@HUNTERPRECAST", "GLENN TOMAMAK", "TOMAMAK", "---GT", "-GT"]):
         return "Hunter Precast"
     if any(k in combined for k in ["BG&E", "BGE", "LYNDSEY", "CLIVE ALLEN"]):
         return "BG&E"
@@ -114,8 +126,8 @@ def extract_pdf_annotations(pdf_path, exclude_authors=None):
             if author.upper() in exclude_set:
                 continue
 
-            # Bỏ qua annotation rỗng không có text nội dung
-            if not content:
+            # Bỏ qua annotation rỗng không có text nội dung hoặc là stamp noise
+            if not content or is_stamp_noise(content, author):
                 continue
 
             consultant = guess_consultant(file_name, author, content)
@@ -404,4 +416,14 @@ def scan_review_folder(folder_path, exclude_authors=None, enabled_types=None):
                 txts = extract_text_file(full_path, exclude_authors)
                 all_records.extend(txts)
 
-    return all_records
+    # Khử trùng lặp chéo giữa các file phái sinh (cùng author, element, page_num, content)
+    unique_records = []
+    seen = set()
+    for r in all_records:
+        norm_c = re.sub(r"\s+", " ", r["content"].strip().lower())
+        key = (r["author"], r["element"], r.get("page_num"), norm_c)
+        if key not in seen:
+            seen.add(key)
+            unique_records.append(r)
+
+    return unique_records
