@@ -46,10 +46,10 @@ class MarkupConsolidatorApp:
         self.setup_styles()
 
         # Biến điều khiển
-        self.folder_path_var = tk.StringVar(value=r"C:\Users\HAI\HPCE Pty Ltd\Projects - Documents\HPCE\261125_GWH - Hunter Precast\ACAD\Incoming\Hunter Precast\Solace\3.Shop Drawing\Ground Floor\16.10.26 Review GF\Hai Comments")
+        self.folder_path_var = tk.StringVar(value=r"C:\Users\HAI\HPCE Pty Ltd\Projects - Documents\HPCE\261125_GWH - Hunter Precast\ACAD\Incoming\Hunter Precast\Solace\3.Shop Drawing\Ground Floor\10.11.26 Review GF reIFA\Combine")
         self.exclude_authors_var = tk.StringVar(value="HAI")
         self.project_name_var = tk.StringVar(value="Solace Apartment (Hunter Precast / GWH)")
-        self.output_filename_var = tk.StringVar(value="Tong_Hop_Markup_GF_Review_Auto.xlsx")
+        self.output_filename_var = tk.StringVar(value="Tong_Hop_Markup_GF_Review_10.11.26.xlsx")
 
         self.chk_pdf_var = tk.BooleanVar(value=True)
         self.chk_msg_var = tk.BooleanVar(value=True)
@@ -78,15 +78,15 @@ class MarkupConsolidatorApp:
         style.configure("SubHeader.TLabel", font=("Calibri", 9, "italic"), background=self.c_navy, foreground="#94A3B8")
 
         style.configure("CardTitle.TLabel", font=("Calibri", 11, "bold"), background=self.c_card, foreground=self.c_navy)
-        style.configure("CardBody.TLabel", font=("Calibri", 9.5), background=self.c_card, foreground="#475569")
+        style.configure("CardBody.TLabel", font=("Calibri", 10), background=self.c_card, foreground="#475569")
 
         style.configure("Primary.TButton", font=("Calibri", 11, "bold"), background=self.c_blue, foreground="#FFFFFF")
         style.map("Primary.TButton", background=[("active", self.c_blue_hover)])
 
-        style.configure("Action.TButton", font=("Calibri", 9.5, "bold"), background="#0F766E", foreground="#FFFFFF")
+        style.configure("Action.TButton", font=("Calibri", 10, "bold"), background="#0F766E", foreground="#FFFFFF")
         style.map("Action.TButton", background=[("active", "#115E59")])
 
-        style.configure("Secondary.TButton", font=("Calibri", 9.5), background="#E2E8F0", foreground="#1E293B")
+        style.configure("Secondary.TButton", font=("Calibri", 10), background="#E2E8F0", foreground="#1E293B")
 
     def create_widgets(self):
         # 1. HEADER BANNER
@@ -104,21 +104,21 @@ class MarkupConsolidatorApp:
         main_container.pack(fill="both", expand=True, padx=20, pady=15)
 
         # 2. CARD 1: CHỌN THƯ MỤC
-        card_dir = tk.LabelFrame(main_container, text=" 📂 Thư Mục Chứa Hồ Sơ Review ", font=("Calibri", 10.5, "bold"),
+        card_dir = tk.LabelFrame(main_container, text=" 📂 Thư Mục Chứa Hồ Sơ Review ", font=("Calibri", 11, "bold"),
                                  bg=self.c_card, fg=self.c_navy, padx=12, pady=10)
         card_dir.pack(fill="x", pady=(0, 10))
 
         dir_box = tk.Frame(card_dir, bg=self.c_card)
         dir_box.pack(fill="x")
 
-        entry_dir = ttk.Entry(dir_box, textvariable=self.folder_path_var, font=("Calibri", 9.5))
+        entry_dir = ttk.Entry(dir_box, textvariable=self.folder_path_var, font=("Calibri", 10))
         entry_dir.pack(side="left", fill="x", expand=True, padx=(0, 8))
 
         btn_browse = ttk.Button(dir_box, text="Chọn Thư Mục...", style="Secondary.TButton", command=self.on_browse_folder)
         btn_browse.pack(side="right")
 
         # 3. CARD 2: CẤU HÌNH BỘ LỌC & THÔNG TIN DỰ ÁN
-        card_config = tk.LabelFrame(main_container, text=" ⚙️ Cấu Hình Lọc & Nguồn Dữ Liệu ", font=("Calibri", 10.5, "bold"),
+        card_config = tk.LabelFrame(main_container, text=" ⚙️ Cấu Hình Lọc & Nguồn Dữ Liệu ", font=("Calibri", 11, "bold"),
                                     bg=self.c_card, fg=self.c_navy, padx=12, pady=10)
         card_config.pack(fill="x", pady=(0, 10))
 
@@ -128,12 +128,12 @@ class MarkupConsolidatorApp:
 
         lbl_author = ttk.Label(row1, text="Loại trừ Tác giả (cách nhau dấu phẩy):", style="CardBody.TLabel")
         lbl_author.grid(row=0, column=0, sticky="w", padx=(0, 8))
-        entry_author = ttk.Entry(row1, textvariable=self.exclude_authors_var, width=18, font=("Calibri", 9.5))
+        entry_author = ttk.Entry(row1, textvariable=self.exclude_authors_var, width=18, font=("Calibri", 10))
         entry_author.grid(row=0, column=1, sticky="w", padx=(0, 20))
 
         lbl_out = ttk.Label(row1, text="Tên file Excel kết xuất:", style="CardBody.TLabel")
         lbl_out.grid(row=0, column=2, sticky="w", padx=(0, 8))
-        entry_out = ttk.Entry(row1, textvariable=self.output_filename_var, width=32, font=("Calibri", 9.5))
+        entry_out = ttk.Entry(row1, textvariable=self.output_filename_var, width=32, font=("Calibri", 10))
         entry_out.grid(row=0, column=3, sticky="w")
 
         # Row 2: Project Name
@@ -141,7 +141,7 @@ class MarkupConsolidatorApp:
         row2.pack(fill="x", pady=(6, 4))
         lbl_proj = ttk.Label(row2, text="Tên Dự Án:", style="CardBody.TLabel")
         lbl_proj.pack(side="left", padx=(0, 8))
-        entry_proj = ttk.Entry(row2, textvariable=self.project_name_var, font=("Calibri", 9.5))
+        entry_proj = ttk.Entry(row2, textvariable=self.project_name_var, font=("Calibri", 10))
         entry_proj.pack(side="left", fill="x", expand=True)
 
         # Row 3: Checkbox sources
@@ -154,7 +154,7 @@ class MarkupConsolidatorApp:
         ttk.Checkbutton(row3, text="Text Notes (.txt/.md)", variable=self.chk_txt_var).pack(side="left", padx=8)
 
         # 4. CARD 3: LOG & TIẾN TRÌNH
-        card_log = tk.LabelFrame(main_container, text=" 📊 Nhật Ký Xử Lý & Tiến Trình ", font=("Calibri", 10.5, "bold"),
+        card_log = tk.LabelFrame(main_container, text=" 📊 Nhật Ký Xử Lý & Tiến Trình ", font=("Calibri", 11, "bold"),
                                  bg=self.c_card, fg=self.c_navy, padx=12, pady=8)
         card_log.pack(fill="both", expand=True, pady=(0, 10))
 
