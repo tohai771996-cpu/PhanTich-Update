@@ -27,6 +27,7 @@ HPCE_Engineering_Suite/modules/*/config.json
 pdf_overlay_tool/samples/Overlay_Output/
 _test_env/
 backups/
+graphify-out/
 
 # OS generated files
 Thumbs.db
