@@ -7,7 +7,7 @@ Trạng thái: **Phase 1 — `hpce_core` dùng chung hoàn tất (tag `v1.1-shar
 
 | File / thư mục | Agent | Task | Trạng thái | Bắt đầu | Kết thúc |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| _(trống — thêm dòng mới khi nhận việc)_ | | | | | |
+| `RevitAddins/HT.PrecastModel/`, `docs/specs/003-precast-model-csharp.md`, `docs/handoffs/2026-12-30-precast-model-csharp.md` | Gemini | Chuyển đổi tool `Precast Model` sang C# Revit Add-in | `done` | 2026-12-30 | 2026-12-30 |
 
 Quy ước trạng thái: `claimed` → `in-progress` → `review` → `done`.
 

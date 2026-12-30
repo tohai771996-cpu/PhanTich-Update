@@ -1,0 +1,130 @@
+<UserControl x:Class="HT.PrecastModel.UI.Real3DPreviewControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="Transparent">
+    <UserControl.Resources>
+        <Style x:Key="ViewBtnStyle" TargetType="Button">
+            <Setter Property="Padding" Value="7,3" />
+            <Setter Property="Margin" Value="2,0" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Background" Value="#F1F5F9" />
+            <Setter Property="Foreground" Value="#1E293B" />
+            <Setter Property="BorderBrush" Value="#CBD5E1" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- 3D VIEWPORT TOOLBAR -->
+        <Border Grid.Row="0" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="0,0,0,1" Padding="8,6">
+            <WrapPanel VerticalAlignment="Center">
+                <ToggleButton x:Name="TglPickFace" Content="Pick Face" Padding="8,3" Margin="2,0"
+                              FontSize="11" FontWeight="Bold" Cursor="Hand"
+                              Background="#FEF3C7" Foreground="#92400E" BorderBrush="#F59E0B"
+                              Checked="TglPickFace_Changed" Unchecked="TglPickFace_Changed"
+                              ToolTip="Click any face on the 3D wall to set it as the Host Face (or hold Ctrl + Click anytime)" />
+
+                <Rectangle Width="1" Height="18" Fill="#CBD5E1" Margin="6,0" VerticalAlignment="Center" />
+
+                <Button Content="Iso" Style="{StaticResource ViewBtnStyle}" Click="BtnIso_Click" ToolTip="Isometric 3D View" />
+                <Button Content="Front" Style="{StaticResource ViewBtnStyle}" Click="BtnFront_Click" ToolTip="Interior / AS CAST Face" />
+                <Button Content="Back" Style="{StaticResource ViewBtnStyle}" Click="BtnBack_Click" ToolTip="Exterior / Back Face" />
+                <Button Content="Top" Style="{StaticResource ViewBtnStyle}" Click="BtnTop_Click" ToolTip="Top Edge View" />
+                <Button Content="Left" Style="{StaticResource ViewBtnStyle}" Click="BtnLeft_Click" ToolTip="Left Edge View" />
+                <Button Content="Right" Style="{StaticResource ViewBtnStyle}" Click="BtnRight_Click" ToolTip="Right Edge View" />
+                <Button Content="Fit" Style="{StaticResource ViewBtnStyle}" Click="BtnFit_Click" ToolTip="Reset Camera &amp; Fit" />
+
+                <Rectangle Width="1" Height="18" Fill="#CBD5E1" Margin="8,0" VerticalAlignment="Center" />
+
+                <TextBlock Text="Concrete:" FontSize="11" Foreground="#475569" VerticalAlignment="Center" Margin="0,0,4,0" />
+                <Slider x:Name="SldConcreteOpacity" Width="80" Minimum="0.15" Maximum="1.0" Value="0.45"
+                        VerticalAlignment="Center" ValueChanged="SldConcreteOpacity_ValueChanged"
+                        ToolTip="Adjust concrete wall transparency (X-Ray)" />
+                <TextBlock x:Name="TxtOpacityPct" Text="45%" FontSize="11" FontWeight="SemiBold" Foreground="#1C3D6C"
+                           Width="32" VerticalAlignment="Center" Margin="4,0,6,0" />
+
+                <ToggleButton x:Name="TglColorMode" Content="Real Material" Padding="8,3" Margin="2,0"
+                              FontSize="11" FontWeight="SemiBold" Cursor="Hand"
+                              Background="#E0F2FE" Foreground="#0369A1" BorderBrush="#7DD3FC"
+                              Checked="TglColorMode_Changed" Unchecked="TglColorMode_Changed"
+                              ToolTip="Switch between Real Revit Materials and Category Color-Coding" />
+
+                <CheckBox x:Name="ChkShowCg" Content="CG" IsChecked="True" FontSize="11" Margin="8,0,0,0"
+                          VerticalAlignment="Center" Click="ChkShowCg_Click" />
+            </WrapPanel>
+        </Border>
+
+        <!-- INTERACTIVE 3D STAGE -->
+        <Border Grid.Row="1" x:Name="ViewportHost" ClipToBounds="True"
+                MouseDown="ViewportHost_MouseDown"
+                MouseMove="ViewportHost_MouseMove"
+                MouseUp="ViewportHost_MouseUp"
+                MouseLeave="ViewportHost_MouseLeave"
+                MouseWheel="ViewportHost_MouseWheel">
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#E2E8F0" Offset="0.0" />
+                    <GradientStop Color="#F8FAFC" Offset="0.65" />
+                    <GradientStop Color="#E2E8F0" Offset="1.0" />
+                </LinearGradientBrush>
+            </Border.Background>
+
+            <Grid>
+                <Viewport3D x:Name="MainViewport" IsHitTestVisible="True">
+                    <Viewport3D.Camera>
+                        <PerspectiveCamera x:Name="MainCamera"
+                                           FieldOfView="40"
+                                           NearPlaneDistance="0.05"
+                                           FarPlaneDistance="500"
+                                           UpDirection="0,0,1" />
+                    </Viewport3D.Camera>
+
+                    <ModelVisual3D>
+                        <ModelVisual3D.Content>
+                            <Model3DGroup x:Name="LightsGroup">
+                                <AmbientLight Color="#6B7280" />
+                                <DirectionalLight Color="#FFFFFF" Direction="-0.45,-0.80,-0.55" />
+                                <DirectionalLight Color="#D8E4F0" Direction="0.65,0.55,0.35" />
+                                <DirectionalLight Color="#94A3B8" Direction="0.0,0.20,0.95" />
+                            </Model3DGroup>
+                        </ModelVisual3D.Content>
+                    </ModelVisual3D>
+
+                    <ModelVisual3D x:Name="SceneVisual">
+                        <ModelVisual3D.Content>
+                            <Model3DGroup x:Name="SceneGroup" />
+                        </ModelVisual3D.Content>
+                    </ModelVisual3D>
+                </Viewport3D>
+
+                <!-- ACTIVE HOST FACE BADGE (TOP LEFT) -->
+                <Border VerticalAlignment="Top" HorizontalAlignment="Left" Margin="10"
+                        Background="#E60284C7" CornerRadius="4" Padding="9,4" IsHitTestVisible="False">
+                    <TextBlock x:Name="TxtActiveFace" Text="Host Face: Front (Interior)"
+                               Foreground="White" FontSize="11" FontWeight="SemiBold" />
+                </Border>
+
+                <!-- HUD CONTROLS HINT (BOTTOM LEFT) -->
+                <Border VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="10"
+                        Background="#CC0F172A" CornerRadius="4" Padding="8,4" IsHitTestVisible="False">
+                    <TextBlock Text="Pick Face: Ctrl+Click / Pick Face  |  Orbit: Drag  |  Pan: Shift+Drag / Mid  |  Zoom: Wheel"
+                               Foreground="#E2E8F0" FontSize="10.2" />
+                </Border>
+
+                <!-- MESH TELEMETRY BADGE (BOTTOM RIGHT) -->
+                <Border VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="10"
+                        Background="#CCFFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="4"
+                        Padding="8,4" IsHitTestVisible="False">
+                    <TextBlock x:Name="TxtSceneInfo" Text="Ready" Foreground="#334155" FontSize="10.5" FontWeight="SemiBold" />
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

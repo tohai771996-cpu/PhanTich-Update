@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RevitAddIns>
+  <AddIn Type="Application">
+    <Name>HT Precast Model</Name>
+    <Assembly>HT.PrecastModel\HT.PrecastModel.dll</Assembly>
+    <AddInId>6E2C9F4B-7A1E-4D8C-B35A-904F12E8C7D1</AddInId>
+    <FullClassName>HT.PrecastModel.App</FullClassName>
+    <VendorId>HPCE</VendorId>
+    <VendorDescription>HPCE Pty Ltd - Hai To (HT Tool C#)</VendorDescription>
+  </AddIn>
+</RevitAddIns>
