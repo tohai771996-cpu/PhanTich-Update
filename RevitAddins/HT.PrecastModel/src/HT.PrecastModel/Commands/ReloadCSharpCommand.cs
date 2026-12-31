@@ -188,6 +188,7 @@ namespace HT.PrecastModel.Commands
             okDlg.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, "Mở Precast Model (C# mới nhất)");
             okDlg.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, "Mở Auto Dim Pro (Interactive 2D CAD Live View)");
             okDlg.AddCommandLink(TaskDialogCommandLinkId.CommandLink3, "Mở Shop Drawing Pro (3-Tab: Sheet / Auto Dim / Clone 3.0)");
+            okDlg.AddCommandLink(TaskDialogCommandLinkId.CommandLink4, "Mở Assembly Manager (3-Tab: Assemblies / Revision Clouds / Drawing Register)");
 
             TaskDialogResult dlgRes = okDlg.Show();
             if (hotAsm != null && uiApp != null)
@@ -209,6 +210,12 @@ namespace HT.PrecastModel.Commands
                     else if (dlgRes == TaskDialogResult.CommandLink3)
                     {
                         Type cmdType = hotAsm.GetType("HT.PrecastModel.Commands.ShopDrawingProCommand");
+                        MethodInfo runMethod = cmdType?.GetMethod("RunInteractive", BindingFlags.Public | BindingFlags.Static);
+                        runMethod?.Invoke(null, new object[] { uiApp, hwnd });
+                    }
+                    else if (dlgRes == TaskDialogResult.CommandLink4)
+                    {
+                        Type cmdType = hotAsm.GetType("HT.PrecastModel.Commands.AssemblyManagerCommand");
                         MethodInfo runMethod = cmdType?.GetMethod("RunInteractive", BindingFlags.Public | BindingFlags.Static);
                         runMethod?.Invoke(null, new object[] { uiApp, hwnd });
                     }

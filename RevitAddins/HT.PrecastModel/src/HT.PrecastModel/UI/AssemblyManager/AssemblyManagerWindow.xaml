@@ -1,0 +1,818 @@
+<Window x:Class="HT.PrecastModel.UI.AssemblyManager.AssemblyManagerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Assembly, Revision Cloud &amp; Drawing Register — Precast Dashboard (HT Tool C#)"
+        Height="820" Width="1360"
+        MinHeight="640" MinWidth="1080"
+        WindowStartupLocation="CenterScreen"
+        Background="#F8FAFC"
+        FontFamily="Segoe UI"
+        ResizeMode="CanResizeWithGrip">
+
+    <Window.Resources>
+        <Style x:Key="HeaderTextStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="#0F172A"/>
+        </Style>
+
+        <Style x:Key="SubHeaderTextStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Foreground" Value="#64748B"/>
+        </Style>
+
+        <Style x:Key="CardBorderStyle" TargetType="Border">
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="BorderBrush" Value="#E2E8F0"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="12"/>
+        </Style>
+
+        <Style x:Key="KpiCardStyle" TargetType="Border">
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="BorderBrush" Value="#CBD5E1"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="Margin" Value="3,0"/>
+        </Style>
+
+        <Style TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="8,2"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.88"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.75"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="ListViewItem">
+            <Setter Property="Padding" Value="4,3"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="BorderBrush" Value="#F1F5F9"/>
+            <Setter Property="BorderThickness" Value="0,0,0,1"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#F8FAFC"/>
+                </Trigger>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="#DBEAFE"/>
+                    <Setter Property="Foreground" Value="#0F172A"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style TargetType="GridViewColumnHeader">
+            <Setter Property="Background" Value="#F1F5F9"/>
+            <Setter Property="Foreground" Value="#334155"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="BorderBrush" Value="#E2E8F0"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="12">
+        <TabControl x:Name="mainTabControl" Background="Transparent" BorderThickness="0">
+            <!-- ========================================================================= -->
+            <!-- TAB 1: QUẢN LÝ PRECAST ASSEMBLIES                                         -->
+            <!-- ========================================================================= -->
+            <TabItem Header="  🧱 Quản Lý Precast Assemblies  " FontSize="12" FontWeight="SemiBold" Padding="10,4">
+                <Grid Margin="6,10,6,4">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- TOP HEADER & KPI CARDS -->
+                    <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,10">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <TextBlock Text="Precast Assembly Manager Dashboard" Style="{StaticResource HeaderTextStyle}"/>
+                                <TextBlock Text="Quản lý toàn diện tiến độ, giai đoạn phát hành (IFC, IFA, PREP), bản vẽ và đổi tên hàng loạt cho Precast Panels."
+                                           Style="{StaticResource SubHeaderTextStyle}" Margin="0,3,0,0"/>
+                            </StackPanel>
+
+                            <!-- KPI Mini Cards -->
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Style="{StaticResource KpiCardStyle}" Background="#F1F5F9" BorderBrush="#CBD5E1">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock Text="Tổng Assembly" FontSize="10" Foreground="#64748B" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="lblKpiTotal" Text="0" FontSize="15" FontWeight="Bold" Foreground="#0F172A" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource KpiCardStyle}" Background="#EFF6FF" BorderBrush="#93C5FD">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock Text="Đang chọn" FontSize="10" Foreground="#1D4ED8" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="lblKpiChecked" Text="0" FontSize="15" FontWeight="Bold" Foreground="#2563EB" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource KpiCardStyle}" Background="#E0F2FE" BorderBrush="#7DD3FC">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock Text="⚡ IFC (Thi công)" FontSize="10" Foreground="#0369A1" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="lblKpiIFC" Text="0" FontSize="15" FontWeight="Bold" Foreground="#0284C7" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource KpiCardStyle}" Background="#F3E8FF" BorderBrush="#D8B4FE">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock Text="📝 IFA (Duyệt)" FontSize="10" Foreground="#7E22CE" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="lblKpiIFA" Text="0" FontSize="15" FontWeight="Bold" Foreground="#6D28D9" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource KpiCardStyle}" Background="#FFEDD5" BorderBrush="#FED7AA">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock Text="📋 PREP" FontSize="10" Foreground="#C2410C" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="lblKpiPrep" Text="0" FontSize="15" FontWeight="Bold" Foreground="#EA580C" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource KpiCardStyle}" Background="#DCFCE7" BorderBrush="#86EFAC">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock Text="Đã có Sheet" FontSize="10" Foreground="#166534" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="lblKpiHasSheet" Text="0" FontSize="15" FontWeight="Bold" Foreground="#15803D" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource KpiCardStyle}" Background="#FEF3C7" BorderBrush="#FCD34D"
+                                        ToolTip="Số lượng Assembly có từ 2 Sheet bản vẽ trở lên (ví dụ: .1 và .2)">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock Text="📑 2+ Sheets" FontSize="10" Foreground="#92400E" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="lblKpiMultiSheet" Text="0" FontSize="15" FontWeight="Bold" Foreground="#D97706" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource KpiCardStyle}" Background="#FEE2E2" BorderBrush="#FCA5A5">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock Text="Chưa có Sheet" FontSize="10" Foreground="#991B1B" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="lblKpiNoSheet" Text="0" FontSize="15" FontWeight="Bold" Foreground="#DC2626" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- SEARCH & FILTER TOOLBAR -->
+                    <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,10" Padding="10">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="200"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="240"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock Text="Tìm kiếm:" FontSize="11" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBox x:Name="txtSearch" Grid.Column="1" Height="26" FontSize="11" Padding="6,0" VerticalContentAlignment="Center"/>
+
+                            <TextBlock Grid.Column="3" Text="Bộ lọc trạng thái:" FontSize="11" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <ComboBox x:Name="cboFilter" Grid.Column="4" Height="26" FontSize="11" VerticalContentAlignment="Center">
+                                <ComboBoxItem Content="Tất cả Assembly" IsSelected="True"/>
+                                <ComboBoxItem Content="⚡ Giai đoạn: IFC (Thi công)"/>
+                                <ComboBoxItem Content="📝 Giai đoạn: IFA (Trình duyệt)"/>
+                                <ComboBoxItem Content="📋 Giai đoạn: PREPARATION"/>
+                                <ComboBoxItem Content="⚪ Chưa tick giai đoạn"/>
+                                <ComboBoxItem Content="✅ Đã có Sheet"/>
+                                <ComboBoxItem Content="📑 Có từ 2 Sheets trở lên (2+ Sheets)"/>
+                                <ComboBoxItem Content="⚠️ Chưa có Sheet"/>
+                                <ComboBoxItem Content="❌ Chưa tạo View nào"/>
+                            </ComboBox>
+
+                            <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,16,0">
+                                <TextBlock Text="Đang chọn:" FontSize="11" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <Border Background="#EFF6FF" BorderBrush="#93C5FD" BorderThickness="1" CornerRadius="4" Padding="8,3">
+                                    <TextBlock x:Name="lblSelectedCount" Text="0 / 0" FontSize="11" FontWeight="Bold" Foreground="#1D4ED8"/>
+                                </Border>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="6" Orientation="Horizontal">
+                                <Button x:Name="btnSelectAll" Content="Chọn tất cả" Width="80" Height="26" FontSize="11"
+                                        Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1" Margin="0,0,6,0"/>
+                                <Button x:Name="btnDeselectAll" Content="Bỏ chọn" Width="80" Height="26" FontSize="11"
+                                        Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1" Margin="0,0,6,0"/>
+                                <Button x:Name="btnRefresh" Content="Làm mới" Width="80" Height="26" FontSize="11"
+                                        Background="#E0F2FE" Foreground="#0284C7" BorderBrush="#BAE6FD" FontWeight="SemiBold"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- MAIN ASSEMBLY TABLE -->
+                    <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,10" Padding="0">
+                        <ListView x:Name="lvAssemblies" BorderThickness="0" Background="Transparent" FontSize="11.5"
+                                  SelectionMode="Extended"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                            <ListView.View>
+                                <GridView>
+                                    <GridViewColumn Width="45" Header="✓">
+                                        <GridViewColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center"/>
+                                            </DataTemplate>
+                                        </GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                    <GridViewColumn Header="Assembly Name" Width="130" DisplayMemberBinding="{Binding AssemblyName}"/>
+                                    <GridViewColumn Header="Loại cấu kiện" Width="90" DisplayMemberBinding="{Binding CategoryName}"/>
+                                    <GridViewColumn Header="Tầng (Level)" Width="105" DisplayMemberBinding="{Binding LevelName}"/>
+                                    <GridViewColumn Header="Số CK" Width="55" DisplayMemberBinding="{Binding MemberCount}"/>
+                                    <GridViewColumn Header="Số Views" Width="62" DisplayMemberBinding="{Binding ViewCount}"/>
+                                    <GridViewColumn Header="Số Sheets" Width="75" DisplayMemberBinding="{Binding SheetCountDisplay}"/>
+                                    <GridViewColumn Header="Sheet Number" Width="155" DisplayMemberBinding="{Binding SheetNumber}"/>
+                                    <GridViewColumn Header="Tên Sheet" Width="170" DisplayMemberBinding="{Binding SheetName}"/>
+                                    <GridViewColumn Header="Giai Đoạn (Issue)" Width="115" DisplayMemberBinding="{Binding IssueStatus}"/>
+                                    <GridViewColumn Header="Trạng Thái Sheet" Width="180" DisplayMemberBinding="{Binding StatusText}"/>
+                                    <GridViewColumn Header="Current Revision" Width="110" DisplayMemberBinding="{Binding CurrentRevision}"/>
+                                </GridView>
+                            </ListView.View>
+                        </ListView>
+                    </Border>
+
+                    <!-- BOTTOM ACTION PANEL -->
+                    <Border Grid.Row="3" Style="{StaticResource CardBorderStyle}" Padding="12,10">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- ROW 0: BATCH OPERATIONS -->
+                            <Grid Grid.Row="0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Section 1: Renumbering -->
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="Đổi tên / Renumber:" FontWeight="SemiBold" FontSize="11" Foreground="#334155" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <TextBlock Text="Tiền tố:" FontSize="11" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                    <TextBox x:Name="txtRenumberPrefix" Text="PW-" Width="55" Height="26" VerticalContentAlignment="Center" FontSize="11" Margin="0,0,6,0"/>
+                                    <TextBlock Text="Bắt đầu:" FontSize="11" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                    <TextBox x:Name="txtRenumberStart" Text="1" Width="35" Height="26" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" FontSize="11" Margin="0,0,8,0"/>
+                                    <CheckBox x:Name="chkRenumberSheet" Content="Đổi Sheet" IsChecked="True" FontSize="10" VerticalAlignment="Center" Margin="0,0,6,0" ToolTip="Đồng bộ đổi luôn Sheet Number theo tên Assembly mới"/>
+                                    <CheckBox x:Name="chkRenumberViews" Content="Đổi Views" IsChecked="True" FontSize="10" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="Đồng bộ đổi tên các View con bên trong Assembly theo tên mới"/>
+                                    <Button x:Name="btnRenumber" Content="Đổi tên" Width="70" Height="26" FontSize="11"
+                                            Background="#F1F5F9" Foreground="#0F172A" BorderBrush="#94A3B8" FontWeight="SemiBold"/>
+                                </StackPanel>
+
+                                <Border Grid.Column="1" Width="1" Height="20" Background="#E2E8F0" Margin="12,0"/>
+
+                                <!-- Section 2: Batch Issue Stage -->
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="Giai đoạn:" FontWeight="SemiBold" FontSize="11" Foreground="#334155" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <ComboBox x:Name="cboBatchIssue" Width="105" Height="26" FontSize="11" VerticalContentAlignment="Center" Margin="0,0,6,0">
+                                        <ComboBoxItem Content="IFC" IsSelected="True"/>
+                                        <ComboBoxItem Content="IFA"/>
+                                        <ComboBoxItem Content="PREPARATION"/>
+                                    </ComboBox>
+                                    <Button x:Name="btnSetIssue" Content="Áp dụng Title Block" Width="125" Height="26" FontSize="11"
+                                            Background="#EFF6FF" Foreground="#1D4ED8" BorderBrush="#BFDBFE" FontWeight="SemiBold"/>
+                                </StackPanel>
+
+                                <Border Grid.Column="3" Width="1" Height="20" Background="#E2E8F0" Margin="12,0"/>
+
+                                <!-- Section 3: Batch Revision on Sheet -->
+                                <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="Revision on Sheet:" FontWeight="SemiBold" FontSize="11" Foreground="#334155" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <ComboBox x:Name="cboBatchRevision" Width="210" Height="26" FontSize="11" VerticalContentAlignment="Center" Margin="0,0,6,0"/>
+                                    <Button x:Name="btnAddRevision" Content="+ Tạo" Width="50" Height="26" FontSize="11"
+                                            Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1" Margin="0,0,6,0" ToolTip="Tạo Revision mới trong dự án"/>
+                                    <Button x:Name="btnSetRevision" Content="Áp dụng lên Sheet" Width="118" Height="26" FontSize="11"
+                                            Background="#EFF6FF" Foreground="#1D4ED8" BorderBrush="#BFDBFE" FontWeight="SemiBold"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- ROW 1: SHORTCUT TIPS & ACTION BUTTONS -->
+                            <Grid Grid.Row="1" Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="💡 Phím tắt:" FontSize="11" FontWeight="SemiBold" Foreground="#64748B" Margin="0,0,4,0"/>
+                                    <TextBlock Text="Nhấn phím Space để đảo nhanh tick chọn | Nhấp đúp chuột để mở trực tiếp các Sheet của Assembly trong Revit"
+                                               FontSize="11" Foreground="#94A3B8"/>
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                    <Button x:Name="btnCreatePrintSet" Content="Tạo Set In" Width="95" Height="30" FontSize="11"
+                                            Background="#EFF6FF" Foreground="#1D4ED8" BorderBrush="#BFDBFE" FontWeight="SemiBold" Margin="0,0,8,0"/>
+                                    <Button x:Name="btnSelectInRevit" Content="Chọn trong Revit" Width="115" Height="30" FontSize="11"
+                                            Background="#F1F5F9" Foreground="#334155" BorderBrush="#CBD5E1" Margin="0,0,8,0"/>
+                                    <Button x:Name="btnOpenSheet" Content="Mở Sheet" Width="85" Height="30" FontSize="11"
+                                            Background="#F1F5F9" Foreground="#334155" BorderBrush="#CBD5E1" Margin="0,0,8,0"/>
+                                    <Button x:Name="btnClose" Content="Đóng" Width="70" Height="30" FontSize="11"
+                                            Background="#F8FAFC" Foreground="#64748B" BorderBrush="#CBD5E1"/>
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- ========================================================================= -->
+            <!-- TAB 2: KIỂM SOÁT REVISION CLOUDS                                          -->
+            <!-- ========================================================================= -->
+            <TabItem Header="  ☁️ Kiểm Soát Revision Clouds  " FontSize="12" FontWeight="SemiBold" Padding="10,4">
+                <Grid Margin="6,10,6,4">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- TOP HEADER & CLOUD KPI CARDS -->
+                    <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,10">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <TextBlock Text="Revision Cloud Control &amp; Sheet Audit Dashboard" Style="{StaticResource HeaderTextStyle}"/>
+                                <TextBlock Text="Kiểm soát bản vẽ nào đang có đám mây Revision Cloud của đợt nào, phát hiện Sheet tick Revision không có Cloud hoặc Cloud bị ẩn/mồ côi."
+                                           Style="{StaticResource SubHeaderTextStyle}" Margin="0,3,0,0"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Style="{StaticResource KpiCardStyle}" Background="#F1F5F9" BorderBrush="#CBD5E1">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock Text="Tổng Sheet Dự Án" FontSize="10" Foreground="#64748B" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="lblCloudKpiTotalSheets" Text="0" FontSize="15" FontWeight="Bold" Foreground="#0F172A" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource KpiCardStyle}" Background="#E0F2FE" BorderBrush="#7DD3FC"
+                                        ToolTip="Số lượng Sheet có ít nhất 1 đám mây Revision Cloud">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock Text="☁️ Sheet có Cloud" FontSize="10" Foreground="#0369A1" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="lblCloudKpiSheetsWithCloud" Text="0" FontSize="15" FontWeight="Bold" Foreground="#0284C7" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource KpiCardStyle}" Background="#DCFCE7" BorderBrush="#86EFAC"
+                                        ToolTip="Tổng số lượng đám mây Revision Cloud trong toàn bộ dự án">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock Text="Tổng số Cloud" FontSize="10" Foreground="#166534" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="lblCloudKpiTotalClouds" Text="0" FontSize="15" FontWeight="Bold" Foreground="#15803D" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource KpiCardStyle}" Background="#EFF6FF" BorderBrush="#93C5FD">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock Text="Đang chọn" FontSize="10" Foreground="#1D4ED8" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="lblCloudKpiChecked" Text="0" FontSize="15" FontWeight="Bold" Foreground="#2563EB" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource KpiCardStyle}" Background="#FEF3C7" BorderBrush="#FCD34D"
+                                        ToolTip="Số Sheet có tick Revision thủ công trong 'Revisions on Sheet' nhưng KHÔNG có đám mây Cloud nào của đợt đó">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock Text="⚠️ Tick Rev (Không Cloud)" FontSize="10" Foreground="#92400E" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="lblCloudKpiManualNoCloud" Text="0" FontSize="15" FontWeight="Bold" Foreground="#D97706" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource KpiCardStyle}" Background="#FEE2E2" BorderBrush="#FCA5A5"
+                                        ToolTip="Số đám mây Cloud nằm trong View chưa đặt lên Sheet (mồ côi) hoặc đang bị ẩn (Hidden in View)">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock Text="🚨 Cloud Mồ côi / Ẩn" FontSize="10" Foreground="#991B1B" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="lblCloudKpiOrphanHidden" Text="0" FontSize="15" FontWeight="Bold" Foreground="#DC2626" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- CLOUD FILTER & MODE SWITCH TOOLBAR -->
+                    <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,10" Padding="10">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="165"/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="205"/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="220"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0" Background="#F1F5F9" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="5" Padding="6,3">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <RadioButton x:Name="rbCloudModeSheet" Content="📑 Theo Sheet" IsChecked="True" FontSize="11" FontWeight="SemiBold"
+                                                 Foreground="#0F172A" VerticalAlignment="Center" Margin="0,0,10,0"
+                                                 ToolTip="Gộp theo từng Bản vẽ (Sheet): Xem mỗi Sheet đang có những Cloud của Revision nào và phát hiện Sheet tick Revision không có Cloud"/>
+                                    <RadioButton x:Name="rbCloudModeDetail" Content="☁️ Từng Cloud" FontSize="11" FontWeight="SemiBold"
+                                                 Foreground="#0F172A" VerticalAlignment="Center"
+                                                 ToolTip="Hiển thị chi tiết từng đám mây Revision Cloud (1 dòng = 1 Cloud) để Zoom, Đổi Revision hoặc Xóa từng Cloud"/>
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock Grid.Column="2" Text="Tìm:" FontSize="11" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBox x:Name="txtCloudSearch" Grid.Column="3" Height="26" FontSize="11" Padding="6,0" VerticalContentAlignment="Center"
+                                     ToolTip="Tìm theo Sheet Number, Tên Sheet, Mã Assembly, Revision, Tên View, Mark hoặc Comments"/>
+
+                            <TextBlock Grid.Column="5" Text="Đợt Revision:" FontSize="11" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <ComboBox x:Name="cboCloudRevFilter" Grid.Column="6" Height="26" FontSize="11" VerticalContentAlignment="Center"/>
+
+                            <TextBlock Grid.Column="8" Text="Trạng thái:" FontSize="11" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <ComboBox x:Name="cboCloudStatusFilter" Grid.Column="9" Height="26" FontSize="11" VerticalContentAlignment="Center">
+                                <ComboBoxItem Content="☁️ Có đám mây Revision Cloud" IsSelected="True"/>
+                                <ComboBoxItem Content="📋 Tất cả (Bao gồm Sheet không Cloud)"/>
+                                <ComboBoxItem Content="⚠️ Tick Rev trên Sheet nhưng KHÔNG có Cloud"/>
+                                <ComboBoxItem Content="🔀 Có từ 2 đợt Revision Cloud trở lên"/>
+                                <ComboBoxItem Content="🚨 Cloud mồ côi (Chưa lên Sheet) / Đang bị Ẩn"/>
+                                <ComboBoxItem Content="🧱 Chỉ các Sheet / Cloud thuộc Assembly"/>
+                                <ComboBoxItem Content="⚪ Sheet chưa có Cloud &amp; chưa có Revision"/>
+                            </ComboBox>
+
+                            <StackPanel Grid.Column="10" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,10,0">
+                                <Border Background="#EFF6FF" BorderBrush="#93C5FD" BorderThickness="1" CornerRadius="4" Padding="8,3">
+                                    <TextBlock x:Name="lblCloudSelectedCount" Text="0 / 0" FontSize="11" FontWeight="Bold" Foreground="#1D4ED8"/>
+                                </Border>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="11" Orientation="Horizontal">
+                                <Button x:Name="btnCloudSelectAll" Content="Chọn tất cả" Width="76" Height="26" FontSize="11"
+                                        Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1" Margin="0,0,5,0"/>
+                                <Button x:Name="btnCloudDeselectAll" Content="Bỏ chọn" Width="68" Height="26" FontSize="11"
+                                        Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1" Margin="0,0,5,0"/>
+                                <Button x:Name="btnCloudRefresh" Content="Làm mới" Width="72" Height="26" FontSize="11"
+                                        Background="#E0F2FE" Foreground="#0284C7" BorderBrush="#BAE6FD" FontWeight="SemiBold"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- MAIN REVISION CLOUD AUDIT TABLE -->
+                    <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,10" Padding="0">
+                        <ListView x:Name="lvRevisionClouds" BorderThickness="0" Background="Transparent" FontSize="11.5"
+                                  SelectionMode="Extended"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                            <ListView.View>
+                                <GridView>
+                                    <GridViewColumn Width="42" Header="✓">
+                                        <GridViewColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center"/>
+                                            </DataTemplate>
+                                        </GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                    <GridViewColumn Header="Sheet Number" Width="130" DisplayMemberBinding="{Binding SheetNumber}"/>
+                                    <GridViewColumn Header="Tên Sheet" Width="170" DisplayMemberBinding="{Binding SheetName}"/>
+                                    <GridViewColumn Header="Assembly" Width="110" DisplayMemberBinding="{Binding AssemblyName}"/>
+                                    <GridViewColumn Header="Số Cloud / ID" Width="92" DisplayMemberBinding="{Binding CloudCountDisplay}"/>
+                                    <GridViewColumn Header="Revision (Từ Cloud)" Width="180" DisplayMemberBinding="{Binding CloudRevisionsDisplay}"/>
+                                    <GridViewColumn Header="Rev Tick Tay / Ngày" Width="145" DisplayMemberBinding="{Binding ManualRevisionsDisplay}"/>
+                                    <GridViewColumn Header="Vị Trí Cloud (Owner View)" Width="185" DisplayMemberBinding="{Binding OwnerViewsDisplay}"/>
+                                    <GridViewColumn Header="Mark / Comments" Width="150" DisplayMemberBinding="{Binding CommentsAndMarkDisplay}"/>
+                                    <GridViewColumn Header="Trạng Thái Kiểm Soát" Width="190" DisplayMemberBinding="{Binding AuditStatusText}"/>
+                                </GridView>
+                            </ListView.View>
+                        </ListView>
+                    </Border>
+
+                    <!-- BOTTOM CLOUD ACTION PANEL -->
+                    <Border Grid.Row="3" Style="{StaticResource CardBorderStyle}" Padding="12,10">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- ROW 0: BATCH CLOUD REVISION REASSIGN, CLEANUP & DELETE -->
+                            <Grid Grid.Row="0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="Đổi Revision cho Cloud đang chọn:" FontWeight="SemiBold" FontSize="11" Foreground="#334155" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <ComboBox x:Name="cboCloudTargetRevision" Width="240" Height="26" FontSize="11" VerticalContentAlignment="Center" Margin="0,0,6,0"/>
+                                    <Button x:Name="btnCloudReassignRev" Content="☁️ Gán Revision Mới Cho Cloud" Width="180" Height="26" FontSize="11"
+                                            Background="#EFF6FF" Foreground="#1D4ED8" BorderBrush="#BFDBFE" FontWeight="SemiBold"
+                                            ToolTip="Chuyển toàn bộ các đám mây Revision Cloud đang tích chọn sang đợt Revision mới"/>
+                                </StackPanel>
+
+                                <Border Grid.Column="1" Width="1" Height="20" Background="#E2E8F0" Margin="14,0"/>
+
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="btnCloudRemoveManualRev" Content="🧹 Gỡ Rev Tick Tay (Không có Cloud)" Width="210" Height="26" FontSize="11"
+                                            Background="#FEF3C7" Foreground="#92400E" BorderBrush="#FCD34D" FontWeight="SemiBold"
+                                            ToolTip="Tự động bỏ tick các đợt Revision được tick tay trong 'Revisions on Sheet' nhưng không có đám mây Cloud nào trên các Sheet đang chọn"/>
+                                </StackPanel>
+
+                                <Border Grid.Column="3" Width="1" Height="20" Background="#E2E8F0" Margin="14,0"/>
+
+                                <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="btnCloudDelete" Content="🗑️ Xóa Cloud Đang Chọn" Width="160" Height="26" FontSize="11"
+                                            Background="#FEE2E2" Foreground="#991B1B" BorderBrush="#FCA5A5" FontWeight="SemiBold"
+                                            ToolTip="Xóa các đám mây Revision Cloud đang được tích chọn khỏi dự án Revit"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- ROW 1: SHORTCUT TIPS & NAVIGATION / EXPORT BUTTONS -->
+                            <Grid Grid.Row="1" Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="💡 Mẹo:" FontSize="11" FontWeight="SemiBold" Foreground="#64748B" Margin="0,0,4,0"/>
+                                    <TextBlock Text="Nhấp đúp chuột vào dòng bất kỳ để Mở View &amp; Zoom thẳng tới đám mây Revision Cloud trong Revit | Space để tick chọn"
+                                               FontSize="11" Foreground="#94A3B8"/>
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                    <Button x:Name="btnCloudExportCsv" Content="📊 Xuất Báo Cáo Excel (CSV)" Width="170" Height="30" FontSize="11"
+                                            Background="#ECFDF5" Foreground="#047857" BorderBrush="#A7F3D0" FontWeight="SemiBold" Margin="0,0,8,0"/>
+                                    <Button x:Name="btnCloudCreatePrintSet" Content="🖨️ Tạo Set In (Theo Cloud)" Width="160" Height="30" FontSize="11"
+                                            Background="#EFF6FF" Foreground="#1D4ED8" BorderBrush="#BFDBFE" FontWeight="SemiBold" Margin="0,0,8,0"/>
+                                    <Button x:Name="btnCloudZoomCloud" Content="🔍 Mở View &amp; Zoom Cloud" Width="160" Height="30" FontSize="11"
+                                            Background="#E0F2FE" Foreground="#0369A1" BorderBrush="#7DD3FC" FontWeight="SemiBold" Margin="0,0,8,0"/>
+                                    <Button x:Name="btnCloudOpenSheet" Content="📑 Mở Sheet" Width="95" Height="30" FontSize="11"
+                                            Background="#F1F5F9" Foreground="#334155" BorderBrush="#CBD5E1" Margin="0,0,8,0"/>
+                                    <Button x:Name="btnCloudClose" Content="Đóng" Width="70" Height="30" FontSize="11"
+                                            Background="#F8FAFC" Foreground="#64748B" BorderBrush="#CBD5E1"/>
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- ========================================================================= -->
+            <!-- TAB 3: SỔ BẢN VẼ (DRAWING REGISTER)                                       -->
+            <!-- ========================================================================= -->
+            <TabItem x:Name="tabDrawingRegister" Header="  📜 Sổ Bản Vẽ (Drawing Register)  " FontSize="12" FontWeight="SemiBold" Padding="10,4">
+                <Grid Margin="6,10,6,4">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- HEADER & KPI CARDS (TAB 3) -->
+                    <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,10">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <TextBlock Text="Sổ Quản Lý Bản Vẽ (Drawing Register)" Style="{StaticResource HeaderTextStyle}"/>
+                                <TextBlock Text="Tổng hợp toàn bộ Sheet thường &amp; Assembly, lọc theo tầng/giai đoạn/đợt Revision, tạo Set In và xuất báo cáo Excel chuyên nghiệp."
+                                           Style="{StaticResource SubHeaderTextStyle}" Margin="0,2,0,0"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Style="{StaticResource KpiCardStyle}" Margin="0,0,8,0" MinWidth="92" Background="#F1F5F9" BorderBrush="#CBD5E1">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock Text="Tổng Sheet" FontSize="10" Foreground="#64748B" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="lblRegKpiTotal" Text="0" FontSize="18" FontWeight="Bold" Foreground="#0F172A" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource KpiCardStyle}" Margin="0,0,8,0" MinWidth="92" Background="#F0F9FF" BorderBrush="#BAE6FD">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock Text="Sheet Thường" FontSize="10" Foreground="#0369A1" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="lblRegKpiNormal" Text="0" FontSize="18" FontWeight="Bold" Foreground="#0284C7" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource KpiCardStyle}" Margin="0,0,8,0" MinWidth="98" Background="#EEF2FF" BorderBrush="#C7D2FE">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock Text="Sheet Assembly" FontSize="10" Foreground="#4338CA" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="lblRegKpiAsm" Text="0" FontSize="18" FontWeight="Bold" Foreground="#4F46E5" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource KpiCardStyle}" Margin="0,0,8,0" MinWidth="92" Background="#FEFCE8" BorderBrush="#FDE68A">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock Text="Đợt Rev Dự Án" FontSize="10" Foreground="#A16207" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="lblRegKpiRevCount" Text="0" FontSize="18" FontWeight="Bold" Foreground="#CA8A04" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource KpiCardStyle}" MinWidth="92" Background="#ECFDF5" BorderBrush="#A7F3D0">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock Text="Đang Chọn" FontSize="10" Foreground="#047857" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="lblRegKpiChecked" Text="0" FontSize="18" FontWeight="Bold" Foreground="#059669" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- FILTER TOOLBAR (TAB 3) -->
+                    <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="12,10" Margin="0,0,0,10">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,10,2">
+                                    <TextBlock Text="Tìm:" FontSize="11.5" Foreground="#475569" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBox x:Name="txtRegSearch" Width="175" Height="28" Padding="6,4" FontSize="12"
+                                             VerticalContentAlignment="Center" BorderBrush="#CBD5E1"/>
+                                </StackPanel>
+
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,10,2">
+                                    <TextBlock Text="Loại:" FontSize="11.5" Foreground="#475569" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <ComboBox x:Name="cboRegKindFilter" Width="130" Height="28" FontSize="11.5" SelectedIndex="0" VerticalContentAlignment="Center">
+                                        <ComboBoxItem Content="Tất cả Sheet"/>
+                                        <ComboBoxItem Content="Sheet Thường"/>
+                                        <ComboBoxItem Content="Sheet Assembly"/>
+                                    </ComboBox>
+                                </StackPanel>
+
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,10,2">
+                                    <TextBlock Text="Nhóm:" FontSize="11.5" Foreground="#475569" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <ComboBox x:Name="cboRegGroupFilter" Width="155" Height="28" FontSize="11.5" SelectedIndex="0" VerticalContentAlignment="Center"/>
+                                </StackPanel>
+
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,10,2">
+                                    <TextBlock Text="Issue:" FontSize="11.5" Foreground="#475569" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <ComboBox x:Name="cboRegIssueFilter" Width="120" Height="28" FontSize="11.5" SelectedIndex="0" VerticalContentAlignment="Center">
+                                        <ComboBoxItem Content="Tất cả"/>
+                                        <ComboBoxItem Content="IFC"/>
+                                        <ComboBoxItem Content="IFA"/>
+                                        <ComboBoxItem Content="PREPARATION"/>
+                                        <ComboBoxItem Content="Chưa đánh dấu"/>
+                                    </ComboBox>
+                                </StackPanel>
+
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,6,2">
+                                    <TextBlock Text="Có Rev:" FontSize="11.5" Foreground="#475569" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <ComboBox x:Name="cboRegRevFilter" Width="165" Height="28" FontSize="11.5" SelectedIndex="0" VerticalContentAlignment="Center"/>
+                                </StackPanel>
+                            </WrapPanel>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                                <CheckBox x:Name="chkRegOnlyChecked" Content="Chỉ xem đã chọn"
+                                          FontSize="11.5" FontWeight="SemiBold" Foreground="#047857"
+                                          VerticalAlignment="Center" Margin="0,0,10,0"
+                                          ToolTip="Chỉ hiển thị các Sheet đang được tích checkbox"/>
+                                <Border Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="4" Padding="8,4" Margin="0,0,8,0">
+                                    <TextBlock x:Name="lblRegSelectedCount" Text="0 / 0" FontSize="11.5" FontWeight="SemiBold" Foreground="#1D4ED8"/>
+                                </Border>
+                                <Button x:Name="btnRegSelectAll" Content="Chọn tất cả" Height="28" Padding="10,0" FontSize="11.5" Margin="0,0,6,0"
+                                        Background="#F8FAFC" Foreground="#334155" BorderBrush="#CBD5E1"/>
+                                <Button x:Name="btnRegDeselectAll" Content="Bỏ chọn" Height="28" Padding="10,0" FontSize="11.5" Margin="0,0,6,0"
+                                        Background="#F8FAFC" Foreground="#334155" BorderBrush="#CBD5E1"/>
+                                <Button x:Name="btnRegRefresh" Content="Làm mới" Height="28" Padding="10,0" FontSize="11.5"
+                                        Background="#EFF6FF" Foreground="#1D4ED8" BorderBrush="#BFDBFE" FontWeight="SemiBold"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- DATA TABLE (TAB 3) -->
+                    <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="0">
+                        <ListView x:Name="lvDrawingRegister"
+                                  SelectionMode="Extended"
+                                  BorderThickness="0"
+                                  Background="Transparent"
+                                  FontSize="11.5"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                            <ListView.View>
+                                <GridView>
+                                    <GridViewColumn Width="38" Header="✓">
+                                        <GridViewColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </DataTemplate>
+                                        </GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                    <GridViewColumn Width="165" Header="Nhóm / Tầng" DisplayMemberBinding="{Binding GroupDisplay}"/>
+                                    <GridViewColumn Width="120" Header="Sheet Number" DisplayMemberBinding="{Binding SheetNumber}"/>
+                                    <GridViewColumn Width="240" Header="Tên Sheet" DisplayMemberBinding="{Binding SheetName}"/>
+                                    <GridViewColumn Width="90" Header="Loại" DisplayMemberBinding="{Binding TypeLabel}"/>
+                                    <GridViewColumn Width="115" Header="Assembly" DisplayMemberBinding="{Binding AssemblyName}"/>
+                                    <GridViewColumn Width="105" Header="Giai Đoạn (Issue)" DisplayMemberBinding="{Binding IssueStatus}"/>
+                                    <GridViewColumn Width="95" Header="Current Rev" DisplayMemberBinding="{Binding CurrentRev}"/>
+                                    <GridViewColumn Width="310" Header="Ma Trận Revision (Rev [Ngày])" DisplayMemberBinding="{Binding RevHistoryDisplay}"/>
+                                </GridView>
+                            </ListView.View>
+                        </ListView>
+                    </Border>
+
+                    <!-- BOTTOM OPTIONS & ACTIONS PANEL (TAB 3) -->
+                    <Border Grid.Row="3" Style="{StaticResource CardBorderStyle}" Padding="14,10" Margin="0,10,0,0">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- Batch Assign / Remove Revision Row -->
+                            <Border Grid.Row="0" BorderBrush="#E2E8F0" BorderThickness="0,0,0,1" Padding="0,0,0,9" Margin="0,0,0,9">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="Gán Revision:" FontWeight="SemiBold" FontSize="11.5" Foreground="#334155" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <ComboBox x:Name="cboRegTargetRevision" Width="280" Height="28" FontSize="11.5" VerticalContentAlignment="Center" Margin="0,0,8,0"/>
+                                    <Button x:Name="btnRegAddRevision" Content="+ Tạo" Width="54" Height="28" FontSize="11.5"
+                                            Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1" Margin="0,0,8,0"
+                                            ToolTip="Tạo đợt Revision mới trong dự án (đồng bộ cả 3 tab)"/>
+                                    <Button x:Name="btnRegSetRevision" Content="✓ Áp dụng lên Sheet" Width="138" Height="28" FontSize="11.5"
+                                            Background="#EFF6FF" Foreground="#1D4ED8" BorderBrush="#BFDBFE" FontWeight="SemiBold" Margin="0,0,8,0"
+                                            ToolTip="Gán đợt Revision đang chọn cho tất cả Sheet đang tích chọn (cả Sheet Thường &amp; Assembly)"/>
+                                    <Button x:Name="btnRegRemoveRevision" Content="✕ Gỡ Rev" Width="88" Height="28" FontSize="11.5"
+                                            Background="#FEF2F2" Foreground="#B91C1C" BorderBrush="#FECACA" FontWeight="SemiBold"
+                                            ToolTip="Gỡ tick tay đợt Revision đang chọn khỏi các Sheet đang tích (giữ nguyên nếu có đám mây Cloud)"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Options Row -->
+                            <StackPanel Grid.Row="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
+                                <CheckBox x:Name="chkRegSortAsmByName" Content="Sắp xếp Assembly theo Tên → Số"
+                                          IsChecked="True" FontSize="11.5" Foreground="#334155" VerticalAlignment="Center" Margin="0,0,22,0"/>
+                                <CheckBox x:Name="chkRegDropEmptyRevs" Content="Chỉ xuất các đợt Revision có dùng trên các Sheet đã chọn"
+                                          IsChecked="True" FontSize="11.5" Foreground="#334155" VerticalAlignment="Center" Margin="0,0,22,0"/>
+                                <CheckBox x:Name="chkRegOpenAfterExport" Content="Tự mở file Excel sau khi xuất"
+                                          IsChecked="True" FontSize="11.5" Foreground="#334155" VerticalAlignment="Center"/>
+                            </StackPanel>
+
+                            <!-- Hints & Action Buttons Row -->
+                            <Grid Grid.Row="2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock Grid.Column="0"
+                                           Text="💡 Mẹo: Nhấp đúp chuột vào dòng bất kỳ để mở Sheet trong Revit | Phím Space để tích chọn nhanh các dòng đang bôi đen"
+                                           FontSize="11" Foreground="#64748B" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+
+                                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                    <Button x:Name="btnRegExportExcel" Content="📊 Xuất Excel (.xlsx)" Width="150" Height="32" FontSize="11.5"
+                                            Background="#16A34A" Foreground="White" BorderBrush="#15803D" FontWeight="SemiBold" Margin="0,0,8,0"/>
+                                    <Button x:Name="btnRegExportCsv" Content="📄 Xuất CSV" Width="100" Height="32" FontSize="11.5"
+                                            Background="#F0FDF4" Foreground="#15803D" BorderBrush="#BBF7D0" FontWeight="SemiBold" Margin="0,0,8,0"/>
+                                    <Button x:Name="btnRegCreatePrintSet" Content="🖨️ Tạo Set In" Width="110" Height="32" FontSize="11.5"
+                                            Background="#EFF6FF" Foreground="#1D4ED8" BorderBrush="#BFDBFE" FontWeight="SemiBold" Margin="0,0,8,0"/>
+                                    <Button x:Name="btnRegOpenSheet" Content="📑 Mở Sheet" Width="95" Height="32" FontSize="11.5"
+                                            Background="#F1F5F9" Foreground="#334155" BorderBrush="#CBD5E1" Margin="0,0,8,0"/>
+                                    <Button x:Name="btnRegClose" Content="Đóng" Width="70" Height="32" FontSize="11.5"
+                                            Background="#F8FAFC" Foreground="#64748B" BorderBrush="#CBD5E1"/>
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</Window>

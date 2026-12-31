@@ -15,6 +15,7 @@ namespace HT.PrecastModel.Revit.ShopDrawing
         public int ClonedTags { get; set; }
         public int ClonedSpots { get; set; }
         public bool RolledBack { get; set; }
+        public string WarningMessage { get; set; } = string.Empty;
     }
 
     /// <summary>
@@ -147,6 +148,7 @@ namespace HT.PrecastModel.Revit.ShopDrawing
             public double Coord1D { get; set; }
             public string StableSuffix { get; set; } = string.Empty;
             public string FamilyName { get; set; } = string.Empty;
+            public string TypeName { get; set; } = string.Empty;
             public long ElemId { get; set; }
             public double UNorm { get; set; }
             public double VNorm { get; set; }
@@ -154,6 +156,8 @@ namespace HT.PrecastModel.Revit.ShopDrawing
             public List<(string subRole, string suffix)> Suffixes { get; } = new List<(string, string)>();
             public int SrcBandCount { get; set; }
             public bool ExpandFullBand { get; set; }
+            public double SrcAbsDotX { get; set; } = -1.0;
+            public double SrcAbsDotY { get; set; } = -1.0;
         }
 
         private sealed class DimArcInfo
@@ -180,6 +184,7 @@ namespace HT.PrecastModel.Revit.ShopDrawing
             public List<DimRefSpec> RefSpecs { get; } = new List<DimRefSpec>();
             public List<DimSegInfo> SegInfos { get; } = new List<DimSegInfo>();
             public int SourceSegCount { get; set; }
+            public double SourceSingleValueFt { get; set; }
         }
 
         private sealed class SpotBlueprint
@@ -269,7 +274,9 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                     //    (G central panel, HPCE_Chamfer 12x3, DetailCurves in LIGS TYPE B) exist before dims & tags!
                     if (opts.Clone2DDetailsAndGroups)
                     {
-                        counts.Cloned2D = Clone2DElementsWith9ZoneAnchor(doc, srcView, ctxSrc, dstView, ctxDst);
+                        counts.Cloned2D = Clone2DElementsWith9ZoneAnchor(doc, srcView, ctxSrc, dstView, ctxDst, out string warn2D);
+                        if (!string.IsNullOrEmpty(warn2D))
+                            counts.WarningMessage = warn2D;
                         doc.Regenerate();
                         ctxDst = BuildViewPanelContext(doc, dstView, dstWall) ?? ctxDst;
                     }
@@ -751,15 +758,146 @@ namespace HT.PrecastModel.Revit.ShopDrawing
         // ENGINE 4: 2D DETAILS & DB.GROUP CLONER (9-ZONE + v_step_anchors + SOLO TEXTNOTE)
         // =========================================================================
 
+        private static int CountAssemblyQtyForCallout(
+            ViewPanelContext ctx,
+            ShopDrawingMath.QuantityCalloutKind kind,
+            double textUNorm)
+        {
+            if (ctx == null || ctx.FamInfos == null) return 0;
+            bool isLeftEdge = textUNorm <= 0.35;
+            bool isRightEdge = textUNorm >= 0.65;
+
+            int count = 0;
+            int gfFerruleCount = 0;
+            int totalFerruleCount = 0;
+
+            foreach (Fam2DInfo f in ctx.FamInfos)
+            {
+                if (f.Elem != null && f.Elem.OwnerViewId != ElementId.InvalidElementId)
+                    continue; // skip 2D view-specific families
+
+                string famLow = (f.FamilyName ?? string.Empty).ToLowerInvariant();
+                string typeLow = (f.TypeName ?? string.Empty).ToLowerInvariant();
+
+                switch (kind)
+                {
+                    case ShopDrawingMath.QuantityCalloutKind.VoidTube:
+                        if (famLow.Contains("void tube")) count++;
+                        break;
+                    case ShopDrawingMath.QuantityCalloutKind.GroutTube:
+                        if (famLow.Contains("grout tube")) count++;
+                        break;
+                    case ShopDrawingMath.QuantityCalloutKind.FerruleG:
+                        if (famLow.Contains("ferrule") && !famLow.Contains("bracing") && !famLow.Contains("prop"))
+                        {
+                            totalFerruleCount++;
+                            if (typeLow.Contains("gf") || (!typeLow.Contains("zf") && Math.Abs(f.VNorm - 0.58) <= 0.15))
+                                gfFerruleCount++;
+                        }
+                        break;
+                    case ShopDrawingMath.QuantityCalloutKind.BracingProp:
+                        if (famLow.Contains("bracing") || famLow.Contains("prop")) count++;
+                        break;
+                    case ShopDrawingMath.QuantityCalloutKind.Lifter:
+                        if (famLow.Contains("lifter")) count++;
+                        break;
+                    case ShopDrawingMath.QuantityCalloutKind.CastInPlate:
+                        if (famLow.Contains("cast in plate") || famLow.Contains("cp1") || famLow.Contains("cip"))
+                        {
+                            if (isLeftEdge)
+                            {
+                                if (f.UNorm <= 0.35) count++;
+                            }
+                            else if (isRightEdge)
+                            {
+                                if (f.UNorm >= 0.65) count++;
+                            }
+                            else
+                            {
+                                count++;
+                            }
+                        }
+                        break;
+                }
+            }
+
+            if (kind == ShopDrawingMath.QuantityCalloutKind.FerruleG)
+                return gfFerruleCount > 0 ? gfFerruleCount : totalFerruleCount;
+
+            return count;
+        }
+
+        private static bool IsMissingCastInPlateOnDetailEdge(
+            Document doc,
+            View srcView,
+            ViewPanelContext ctxSrc,
+            ViewPanelContext ctxDst,
+            out string sideLabel)
+        {
+            sideLabel = string.Empty;
+            if (srcView == null || ctxSrc == null || ctxDst == null) return false;
+            if (Math.Abs(srcView.ViewDirection.Z) <= 0.85 || !srcView.CropBoxActive) return false;
+
+            Box2DFt srcCrop = SheetTemplateAnalyzer.GetViewCropBox2D(srcView);
+            if (srcCrop == null || ctxSrc.SpanU <= 0.5 || srcCrop.Width >= 0.70 * ctxSrc.SpanU)
+                return false;
+
+            double anchorNormU = (srcCrop.CenterU - ctxSrc.MinU) / ctxSrc.SpanU;
+            if (anchorNormU > 0.35 && anchorNormU < 0.65) return false;
+
+            sideLabel = anchorNormU <= 0.35 ? "mép trái" : "mép phải";
+
+            // Count CP1s in the source and target assemblies near that edge (even if hidden by cut plane)
+            int CountEdgeCp1InAsm(ViewPanelContext ctx, bool leftSide)
+            {
+                if (ctx.Assembly == null) return 0;
+                XYZ vr = ctx.View.RightDirection;
+                int cnt = 0;
+                foreach (ElementId mid in ctx.Assembly.GetMemberIds())
+                {
+                    if (!(doc.GetElement(mid) is FamilyInstance fi)) continue;
+                    string famLow = (fi.Symbol?.FamilyName ?? string.Empty).ToLowerInvariant();
+                    if (!famLow.Contains("cast in plate") && !famLow.Contains("cp1") && !famLow.Contains("cip"))
+                        continue;
+                    XYZ pt = (fi.Location as LocationPoint)?.Point;
+                    if (pt == null)
+                    {
+                        BoundingBoxXYZ fbb = fi.get_BoundingBox(null);
+                        if (fbb != null) pt = (fbb.Min + fbb.Max) * 0.5;
+                    }
+                    if (pt == null) continue;
+                    double uN = (pt.DotProduct(vr) - ctx.MinU) / ctx.SpanU;
+                    if (leftSide ? (uN <= 0.35) : (uN >= 0.65)) cnt++;
+                }
+                return cnt;
+            }
+
+            bool isLeft = anchorNormU <= 0.35;
+            int srcCp1 = CountEdgeCp1InAsm(ctxSrc, isLeft);
+            int dstCp1 = CountEdgeCp1InAsm(ctxDst, isLeft);
+            return srcCp1 > 0 && dstCp1 == 0;
+        }
+
         private static int Clone2DElementsWith9ZoneAnchor(
             Document doc,
             View srcView,
             ViewPanelContext ctxSrc,
             View dstView,
-            ViewPanelContext ctxDst)
+            ViewPanelContext ctxDst,
+            out string warningMessage)
         {
+            warningMessage = string.Empty;
             var srcWall2D = new Box2DFt { MinU = ctxSrc.MinU, MaxU = ctxSrc.MaxU, MinV = ctxSrc.MinV, MaxV = ctxSrc.MaxV };
             var dstWall2D = new Box2DFt { MinU = ctxDst.MinU, MaxU = ctxDst.MaxU, MinV = ctxDst.MinV, MaxV = ctxDst.MaxV };
+
+            bool isTopDownDst = Math.Abs(dstView.ViewDirection.Z) > 0.85;
+            Box2DFt srcCrop2D = srcView.CropBoxActive ? SheetTemplateAnalyzer.GetViewCropBox2D(srcView) : null;
+            bool isFullSectionA = isTopDownDst && (srcCrop2D == null || srcCrop2D.Width >= 0.70 * ctxSrc.SpanU);
+
+            // Option B1: detect local detail Section B targeting an edge with 0 CP1 on target panel (e.g. L2P024 bevel)
+            bool omitCp1DetailNotes = IsMissingCastInPlateOnDetailEdge(doc, srcView, ctxSrc, ctxDst, out string emptySideLabel);
+            if (omitCp1DetailNotes)
+                warningMessage = $"{dstView.Name}: {emptySideLabel} không có CP1 (đã bỏ nhãn/dim CP1)";
 
             // Identify microscopic 2D corner helper DetailCurves referenced by diagonal dims in srcView
             var diagHelperDcIds = new HashSet<long>();
@@ -786,9 +924,15 @@ namespace HT.PrecastModel.Revit.ShopDrawing
             }
             catch { }
 
-            var soloSources = new List<(Element el, Box2DFt srcBox, bool isCg)>();
+            var soloSources = new List<(Element el, Box2DFt srcBox, bool isCg, string updatedText)>();
             var freeCurveSources = new List<(Element el, Box2DFt srcBox)>();
+            var fullSpanHorizCurves = new List<(DetailCurve dc, double leftCover, double rightCover, double vSrc)>();
+            var fullSpanFilledRegions = new List<(FilledRegion fr, Box2DFt srcBox, double leftCover, double rightCover)>();
+            var deletedTextNoteBoxes = new List<Box2DFt>();
+            var keptTextNoteBoxes = new List<Box2DFt>();
+            var rebarDotCandidates = new List<(FamilyInstance fi, Box2DFt srcBox)>();
             long srcVidVal = srcView.Id.Value;
+            XYZ srcVr = srcView.RightDirection;
 
             foreach (Element el in new FilteredElementCollector(doc, srcView.Id).WhereElementIsNotElementType())
             {
@@ -801,7 +945,7 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                     if (grp.OwnerViewId.Value == srcVidVal || grp.ViewSpecific)
                     {
                         Box2DFt b = ComputeView2DBox(doc, grp, srcView);
-                        if (b != null) soloSources.Add((grp, b, false));
+                        if (b != null) soloSources.Add((grp, b, false, null));
                     }
                     continue;
                 }
@@ -812,20 +956,86 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                 if (el is DetailCurve dc)
                 {
                     if (diagHelperDcIds.Contains(dc.Id.Value)) continue;
-                    if (dc.GeometryCurve != null && dc.GeometryCurve.Length < 0.05) continue;
+                    // Lowered from 0.05 ft (15.2mm) -> 0.006 ft (1.8mm) so 8mm rebar hooks on Section A/B are preserved!
+                    if (dc.GeometryCurve != null && dc.GeometryCurve.Length < 0.006) continue;
                     Box2DFt b = ComputeView2DBox(doc, dc, srcView);
-                    if (b != null) freeCurveSources.Add((dc, b));
+                    if (b == null) continue;
+
+                    // Full-span horizontal rebar line in Section A (>= 85% wall span): resize endpoints to target wall span!
+                    if (isFullSectionA && dc.GeometryCurve is Line ln &&
+                        Math.Abs(ln.Direction.Normalize().DotProduct(srcVr)) >= 0.99 &&
+                        b.Width >= 0.85 * ctxSrc.SpanU)
+                    {
+                        double leftCov = b.MinU - ctxSrc.MinU;
+                        double rightCov = ctxSrc.MaxU - b.MaxU;
+                        fullSpanHorizCurves.Add((dc, leftCov, rightCov, b.CenterV));
+                        continue;
+                    }
+
+                    freeCurveSources.Add((dc, b));
                 }
                 else if (el is TextNote tn)
                 {
                     // Clone 3.0 rule: keep TextNote as solo anchor (never dragged by touching DetailCurves)
                     Box2DFt b = ComputeView2DBox(doc, tn, srcView);
-                    if (b != null) soloSources.Add((tn, b, false));
+                    if (b == null) continue;
+
+                    string rawTxt = tn.Text ?? string.Empty;
+                    string trimUp = rawTxt.Trim().ToUpperInvariant();
+
+                    // Option B1: omit standalone "CP1" detail label on empty-CP1 beveled edge (e.g. B - L2P024)
+                    if (omitCp1DetailNotes && (trimUp == "CP1" || trimUp.StartsWith("CP1 ") || trimUp.StartsWith("CP1-") || trimUp.Contains("CIP1")))
+                    {
+                        deletedTextNoteBoxes.Add(b);
+                        continue;
+                    }
+
+                    // Dynamic <Qty>/<Code> callout update (Bug #5: 11/V70, 11/T70, 16/F20G, 4/EL2, 4/CP1-NF)
+                    string updatedText = null;
+                    double textUNorm = (b.CenterU - ctxSrc.MinU) / ctxSrc.SpanU;
+                    var qKind = ShopDrawingMath.ClassifyQuantityCallout(rawTxt, out _, out _);
+                    if (qKind != ShopDrawingMath.QuantityCalloutKind.Unknown)
+                    {
+                        int srcQty = CountAssemblyQtyForCallout(ctxSrc, qKind, textUNorm);
+                        int dstQty = CountAssemblyQtyForCallout(ctxDst, qKind, textUNorm);
+                        if (ShopDrawingMath.TryUpdateQuantityCalloutText(rawTxt, srcQty, dstQty, out string newTxt, out bool shouldDelete))
+                        {
+                            if (shouldDelete)
+                            {
+                                deletedTextNoteBoxes.Add(b);
+                                continue; // e.g. Left "4/CP1-NF" when L2P024 has 0 Left CP1
+                            }
+                            updatedText = newTxt;
+                        }
+                    }
+
+                    keptTextNoteBoxes.Add(b);
+                    soloSources.Add((tn, b, false, updatedText));
                 }
                 else if (el is FilledRegion fr)
                 {
                     Box2DFt b = ComputeView2DBox(doc, fr, srcView);
-                    if (b != null) soloSources.Add((fr, b, false));
+                    if (b != null)
+                    {
+                        // Full-width horizontal recess hatch strip (>= 85% wall span, aspect > 3:1): resize to target wall span!
+                        bool isFullWidthStrip = false;
+                        try
+                        {
+                            if (!isTopDownDst && Math.Abs(ctxDst.SpanU - ctxSrc.SpanU) > 0.15 &&
+                                b.Width >= 0.85 * ctxSrc.SpanU && b.Height > 0.02 && b.Width > b.Height * 3.0)
+                            {
+                                var loops = fr.GetBoundaries();
+                                if (loops != null && loops.Count == 1)
+                                    isFullWidthStrip = true;
+                            }
+                        }
+                        catch { }
+
+                        if (isFullWidthStrip)
+                            fullSpanFilledRegions.Add((fr, b, b.MinU - ctxSrc.MinU, ctxSrc.MaxU - b.MaxU));
+                        else
+                            soloSources.Add((fr, b, false, null));
+                    }
                 }
                 else if (el is FamilyInstance fi && fi.OwnerViewId.Value == srcVidVal)
                 {
@@ -838,13 +1048,56 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                         {
                             string combined = $"{fi.Symbol?.FamilyName ?? string.Empty} {AutoDimReferenceResolver.GetSymbolName(fi.Symbol)}".ToLowerInvariant();
                             bool isCg = combined.Contains("g central") || combined.Contains("central panel");
-                            soloSources.Add((fi, b, isCg));
+                            if (isFullSectionA && Math.Abs(ctxDst.SpanU - ctxSrc.SpanU) > 0.25 && combined.Contains("rebar dot"))
+                            {
+                                rebarDotCandidates.Add((fi, b));
+                            }
+                            else
+                            {
+                                soloSources.Add((fi, b, isCg, null));
+                            }
                         }
                     }
                 }
             }
 
-            if (soloSources.Count == 0 && freeCurveSources.Count == 0)
+            // Group rebar dot rows in full Section A: rows with >= 8 dots get dynamically re-arrayed to target wall length;
+            // sparse corner dots (e.g. D12 with 2 per row) fall back to soloSources 9-zone anchoring.
+            var rebarDotRows = new List<(FamilyInstance templateFi, double vSrc, List<double> srcUs)>();
+            if (rebarDotCandidates.Count > 0)
+            {
+                var bySym = rebarDotCandidates.GroupBy(x => x.fi.GetTypeId().Value);
+                foreach (var symGrp in bySym)
+                {
+                    var items = symGrp.OrderBy(x => x.srcBox.CenterV).ToList();
+                    var vClusters = new List<List<(FamilyInstance fi, Box2DFt srcBox)>>();
+                    foreach (var it in items)
+                    {
+                        if (vClusters.Count == 0 || Math.Abs(it.srcBox.CenterV - vClusters[vClusters.Count - 1][0].srcBox.CenterV) > 0.06)
+                            vClusters.Add(new List<(FamilyInstance, Box2DFt)> { it });
+                        else
+                            vClusters[vClusters.Count - 1].Add(it);
+                    }
+
+                    foreach (var row in vClusters)
+                    {
+                        if (row.Count >= 8)
+                        {
+                            var sortedRow = row.OrderBy(x => x.srcBox.CenterU).ToList();
+                            double avgV = sortedRow.Average(x => x.srcBox.CenterV);
+                            rebarDotRows.Add((sortedRow[0].fi, avgV, sortedRow.Select(x => x.srcBox.CenterU).ToList()));
+                        }
+                        else
+                        {
+                            foreach (var it in row)
+                                soloSources.Add((it.fi, it.srcBox, false, null));
+                        }
+                    }
+                }
+            }
+
+            if (soloSources.Count == 0 && freeCurveSources.Count == 0 && fullSpanHorizCurves.Count == 0 &&
+                fullSpanFilledRegions.Count == 0 && rebarDotRows.Count == 0)
                 return 0;
 
             // Build internal wall step/corbel vertical face anchors (e.g. column corbels matching v_faces suffixes)
@@ -912,11 +1165,11 @@ namespace HT.PrecastModel.Revit.ShopDrawing
             var copyOpts = new CopyPasteOptions();
             copyOpts.SetDuplicateTypeNamesHandler(new SilentDuplicateHandler());
 
-            bool isTopDownDst = Math.Abs(dstView.ViewDirection.Z) > 0.85;
             double? measuredRotDelta = null;
 
             XYZ dstVr = dstView.RightDirection;
             XYZ dstVu = dstView.UpDirection;
+            XYZ dstVd = dstView.ViewDirection;
             XYZ dstCentroid = ComputeSolidCentroid(ctxDst.Wall);
 
             double srcCenterU = 0.5 * (ctxSrc.MinU + ctxSrc.MaxU);
@@ -924,9 +1177,23 @@ namespace HT.PrecastModel.Revit.ShopDrawing
             double dstCenterU = 0.5 * (ctxDst.MinU + ctxDst.MaxU);
             double dstCenterV = 0.5 * (ctxDst.MinV + ctxDst.MaxV);
 
+            double MapV(double vS)
+            {
+                if (vStepAnchors.Count > 2)
+                {
+                    var bestStep = vStepAnchors.OrderBy(p => Math.Abs(vS - p.vs)).First();
+                    return bestStep.vd + (vS - bestStep.vs);
+                }
+                if (vS >= ctxSrc.MaxV - ctxSrc.SpanV * 0.25)
+                    return ctxDst.MaxV + (vS - ctxSrc.MaxV);
+                if (vS <= ctxSrc.MinV + ctxSrc.SpanV * 0.25)
+                    return ctxDst.MinV + (vS - ctxSrc.MinV);
+                return dstCenterV + (vS - srcCenterV);
+            }
+
             int totalPasted = 0;
 
-            void CopyRotateAndPlace(List<Element> srcGroupElems, Box2DFt srcBox, bool isCg)
+            void CopyRotateAndPlace(List<Element> srcGroupElems, Box2DFt srcBox, bool isCg, string updatedText)
             {
                 var ids = srcGroupElems.Select(e => e.Id).ToList();
                 ICollection<ElementId> pastedCol;
@@ -941,6 +1208,18 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                 if (pastedCol == null || pastedCol.Count == 0) return;
                 var pastedIds = pastedCol.ToList();
                 totalPasted += pastedIds.Count;
+
+                // Apply dynamic quantity update to copied TextNote if applicable
+                if (updatedText != null)
+                {
+                    foreach (ElementId pid in pastedIds)
+                    {
+                        if (doc.GetElement(pid) is TextNote pastedTn)
+                        {
+                            try { pastedTn.Text = updatedText; } catch { }
+                        }
+                    }
+                }
 
                 // Cancel in-plane paste rotation on horizontal sections (A, B)
                 if (isTopDownDst)
@@ -981,18 +1260,7 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                     else
                         tgtU = dstCenterU + (uS - srcCenterU);
 
-                    // Vertical anchor: use internal step/corbel v_faces when available, else 9-zone
-                    if (vStepAnchors.Count > 2)
-                    {
-                        var bestStep = vStepAnchors.OrderBy(p => Math.Abs(vS - p.vs)).First();
-                        tgtV = bestStep.vd + (vS - bestStep.vs);
-                    }
-                    else if (vS >= ctxSrc.MaxV - ctxSrc.SpanV * 0.25)
-                        tgtV = ctxDst.MaxV + (vS - ctxSrc.MaxV);
-                    else if (vS <= ctxSrc.MinV + ctxSrc.SpanV * 0.25)
-                        tgtV = ctxDst.MinV + (vS - ctxSrc.MinV);
-                    else
-                        tgtV = dstCenterV + (vS - srcCenterV);
+                    tgtV = MapV(vS);
                 }
 
                 double du = tgtU - dstBox.CenterU;
@@ -1008,10 +1276,148 @@ namespace HT.PrecastModel.Revit.ShopDrawing
             }
 
             foreach (var solo in soloSources)
-                CopyRotateAndPlace(new List<Element> { solo.el }, solo.srcBox, solo.isCg);
+                CopyRotateAndPlace(new List<Element> { solo.el }, solo.srcBox, solo.isCg, solo.updatedText);
+
+            double BoxDist2D(Box2DFt a, Box2DFt b)
+            {
+                double dx = Math.Max(0.0, Math.Max(a.MinU - b.MaxU, b.MinU - a.MaxU));
+                double dy = Math.Max(0.0, Math.Max(a.MinV - b.MaxV, b.MinV - a.MaxV));
+                return Math.Sqrt(dx * dx + dy * dy);
+            }
 
             foreach (var cl in clusters)
-                CopyRotateAndPlace(cl.elems, cl.srcBox, isCg: false);
+            {
+                // Skip orphan leader DetailCurve cluster attached to a deleted TextNote (e.g. Left 4/CP1-NF on L2P024)
+                if (deletedTextNoteBoxes.Count > 0)
+                {
+                    bool outsideWall = cl.srcBox.MaxV >= ctxSrc.MaxV - 0.15 || cl.srcBox.MinV <= ctxSrc.MinV + 0.15 ||
+                                       cl.srcBox.MaxU <= ctxSrc.MinU + 0.15 || cl.srcBox.MinU >= ctxSrc.MaxU - 0.15;
+                    if (outsideWall)
+                    {
+                        double minDelDist = deletedTextNoteBoxes.Min(db => BoxDist2D(cl.srcBox, db));
+                        double minKeepDist = keptTextNoteBoxes.Count > 0
+                            ? keptTextNoteBoxes.Min(kb => BoxDist2D(cl.srcBox, kb))
+                            : double.MaxValue;
+                        if (minDelDist <= 1.2 && minDelDist < minKeepDist)
+                            continue;
+                    }
+                }
+                CopyRotateAndPlace(cl.elems, cl.srcBox, isCg: false, updatedText: null);
+            }
+
+            // Recreate full-width horizontal FilledRegion strips (e.g. 20mm Recess hatch) resized to target wall span
+            double dstPlaneD = dstView.Origin.DotProduct(dstVd);
+            foreach (var (srcFr, srcBoxFr, leftCov, rightCov) in fullSpanFilledRegions)
+            {
+                double uStart = ctxDst.MinU + leftCov;
+                double uEnd = ctxDst.MaxU - rightCov;
+                double vBot = MapV(srcBoxFr.MinV);
+                double vTop = MapV(srcBoxFr.MaxV);
+                bool createdFr = false;
+                if (uEnd > uStart + 0.05 && vTop > vBot + 0.01)
+                {
+                    try
+                    {
+                        XYZ p0 = dstVr.Multiply(uStart) + dstVu.Multiply(vBot) + dstVd.Multiply(dstPlaneD);
+                        XYZ p1 = dstVr.Multiply(uEnd) + dstVu.Multiply(vBot) + dstVd.Multiply(dstPlaneD);
+                        XYZ p2 = dstVr.Multiply(uEnd) + dstVu.Multiply(vTop) + dstVd.Multiply(dstPlaneD);
+                        XYZ p3 = dstVr.Multiply(uStart) + dstVu.Multiply(vTop) + dstVd.Multiply(dstPlaneD);
+                        var loop = new CurveLoop();
+                        loop.Append(Line.CreateBound(p0, p1));
+                        loop.Append(Line.CreateBound(p1, p2));
+                        loop.Append(Line.CreateBound(p2, p3));
+                        loop.Append(Line.CreateBound(p3, p0));
+                        FilledRegion newFr = FilledRegion.Create(doc, srcFr.GetTypeId(), dstView.Id, new List<CurveLoop> { loop });
+                        if (newFr != null)
+                        {
+                            totalPasted++;
+                            createdFr = true;
+                        }
+                    }
+                    catch { }
+                }
+                if (!createdFr)
+                    CopyRotateAndPlace(new List<Element> { srcFr }, srcBoxFr, isCg: false, updatedText: null);
+            }
+
+            // Recreate full-span horizontal rebar DetailCurves sized accurately to target wall [MinU+leftCov .. MaxU-rightCov]
+            foreach (var (srcDc, leftCov, rightCov, vSrc) in fullSpanHorizCurves)
+            {
+                double uStart = ctxDst.MinU + leftCov;
+                double uEnd = ctxDst.MaxU - rightCov;
+                if (uEnd <= uStart + 0.05) continue;
+                double vDst = MapV(vSrc);
+                XYZ p0 = dstVr.Multiply(uStart) + dstVu.Multiply(vDst) + dstVd.Multiply(dstPlaneD);
+                XYZ p1 = dstVr.Multiply(uEnd) + dstVu.Multiply(vDst) + dstVd.Multiply(dstPlaneD);
+                try
+                {
+                    DetailCurve newDc = doc.Create.NewDetailCurve(dstView, Line.CreateBound(p0, p1));
+                    if (newDc != null)
+                    {
+                        try { if (srcDc.LineStyle != null) newDc.LineStyle = srcDc.LineStyle; } catch { }
+                        totalPasted++;
+                    }
+                }
+                catch { }
+            }
+
+            // Re-array horizontal rows of 2D rebar dots (HPCE_CD REBAR DOT) to fit target wall length without overhang/gap
+            foreach (var (tmplFi, vSrc, srcUs) in rebarDotRows)
+            {
+                List<double> targetUs = ShopDrawingMath.ComputeRebarDotRowPositions(
+                    srcUs, ctxSrc.MinU, ctxSrc.MaxU, ctxDst.MinU, ctxDst.MaxU);
+                if (targetUs.Count == 0) continue;
+
+                ICollection<ElementId> baseCol;
+                try
+                {
+                    baseCol = ElementTransformUtils.CopyElements(srcView, new List<ElementId> { tmplFi.Id }, dstView, Transform.Identity, copyOpts);
+                }
+                catch { continue; }
+                if (baseCol == null || baseCol.Count == 0) continue;
+                var baseIds = baseCol.ToList();
+                ElementId baseId = baseIds[0];
+
+                if (isTopDownDst)
+                {
+                    if (!measuredRotDelta.HasValue)
+                        measuredRotDelta = MeasureUnitRotationDelta(doc, srcView, dstView, new List<Element> { tmplFi }, baseIds);
+                    if (measuredRotDelta.HasValue && Math.Abs(measuredRotDelta.Value) > 1e-4)
+                    {
+                        try
+                        {
+                            Line axis = Line.CreateUnbound(dstView.Origin, dstView.ViewDirection);
+                            ElementTransformUtils.RotateElements(doc, baseIds, axis, measuredRotDelta.Value);
+                        }
+                        catch { }
+                    }
+                }
+
+                Box2DFt baseBox = ComputeView2DBox(doc, doc.GetElement(baseId), dstView);
+                if (baseBox == null) continue;
+
+                double vDst = MapV(vSrc);
+                double du0 = targetUs[0] - baseBox.CenterU;
+                double dv0 = vDst - baseBox.CenterV;
+                try
+                {
+                    ElementTransformUtils.MoveElement(doc, baseId, dstVr.Multiply(du0) + dstVu.Multiply(dv0));
+                    totalPasted++;
+                }
+                catch { continue; }
+
+                for (int k = 1; k < targetUs.Count; k++)
+                {
+                    double stepU = targetUs[k] - targetUs[0];
+                    if (Math.Abs(stepU) < 1e-4) continue;
+                    try
+                    {
+                        ICollection<ElementId> dup = ElementTransformUtils.CopyElement(doc, baseId, dstVr.Multiply(stepU));
+                        if (dup != null) totalPasted += dup.Count;
+                    }
+                    catch { }
+                }
+            }
 
             return totalPasted;
         }
@@ -1124,11 +1530,14 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                     int segCount = dim.NumberOfSegments;
                     var validSegPts = new List<double>();
                     var segInfos = new List<DimSegInfo>();
+                    double sourceSingleValFt = 0.0;
 
                     if (segCount == 0)
                     {
                         double? dVal = null;
                         try { dVal = dim.Value; } catch { }
+                        if (dVal.HasValue && dVal.Value > 0.0)
+                            sourceSingleValFt = dVal.Value;
                         XYZ dOrig = SafeDimOriginSingle(dim) ?? origin;
                         double mid1D = dOrig.DotProduct(measureVec);
                         if (dVal.HasValue && dVal.Value > 0.003)
@@ -1253,7 +1662,8 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                         ULineNorm = (uLine - ctxSrc.MinU) / ctxSrc.SpanU,
                         VLineNorm = (vLine - ctxSrc.MinV) / ctxSrc.SpanV,
                         ArcInfo = arcInfo,
-                        SourceSegCount = segCount > 0 ? segInfos.Count : 1
+                        SourceSegCount = segCount > 0 ? segInfos.Count : 1,
+                        SourceSingleValueFt = sourceSingleValFt
                     };
                     bp.SegInfos.AddRange(segInfos);
 
@@ -1416,16 +1826,31 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                             }
                             else
                             {
+                                double srcDotX = -1.0, srcDotY = -1.0;
+                                try
+                                {
+                                    Transform trSrc = fi.GetTransform();
+                                    if (trSrc != null)
+                                    {
+                                        srcDotX = Math.Abs(trSrc.BasisX.Normalize().DotProduct(measureVec));
+                                        srcDotY = Math.Abs(trSrc.BasisY.Normalize().DotProduct(measureVec));
+                                    }
+                                }
+                                catch { }
+
                                 var newSpec = new DimRefSpec
                                 {
                                     Kind = "FAMILY",
                                     FamilyName = finfo.FamilyName,
+                                    TypeName = finfo.TypeName,
                                     ElemId = eid,
                                     UNorm = (finfo.U - ctxSrc.MinU) / ctxSrc.SpanU,
                                     VNorm = (finfo.V - ctxSrc.MinV) / ctxSrc.SpanV,
                                     SubRole = subRole,
                                     StableSuffix = stableSuffix,
-                                    Coord1D = coord1D ?? 0.0
+                                    Coord1D = coord1D ?? 0.0,
+                                    SrcAbsDotX = srcDotX,
+                                    SrcAbsDotY = srcDotY
                                 };
                                 newSpec.Suffixes.Add((subRole, stableSuffix));
                                 famSpecsByElemId[eid] = newSpec;
@@ -1434,7 +1859,7 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                         }
                     }
 
-                    // Determine per-family counts & full-band expansion flag (Clone 3.0)
+                    // Determine per-family counts & full-band expansion flag (supports multi-suffix plates like CP1!)
                     var famCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
                     foreach (var sp in famSpecsByElemId.Values)
                         famCounts[sp.FamilyName] = famCounts.TryGetValue(sp.FamilyName, out int c) ? c + 1 : 1;
@@ -1449,7 +1874,7 @@ namespace HT.PrecastModel.Revit.ShopDrawing
 
                         int cntInDim = famCounts.TryGetValue(sp.FamilyName, out int ci) ? ci : 1;
                         sp.SrcBandCount = srcBand.Count;
-                        sp.ExpandFullBand = cntInDim >= 2 && cntInDim >= srcBand.Count && sp.Suffixes.Count == 1;
+                        sp.ExpandFullBand = cntInDim >= 2 && cntInDim >= srcBand.Count;
                     }
 
                     // Fallback for Corner-to-Corner Diagonal dims snapped directly to Wall edges/vertices
@@ -1631,15 +2056,20 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                         refItems.Add((r, coord, isWall, fi));
                 }
 
-                var expandedFamiliesDone = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var expandedBandsDone = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var usedTargetFamIds = new HashSet<long>();
                 bool hadFamilySpecs = bp.RefSpecs.Any(s => s.Kind == "FAMILY");
                 int resolvedFamilyCount = 0;
+                bool hadInternalWallSpec = bp.RefSpecs.Any(s => s.Kind == "WALL" && s.Role == "WALL_INTERNAL");
+                int resolvedInternalWallCount = 0;
 
                 foreach (DimRefSpec spec in bp.RefSpecs)
                 {
                     if (spec.Kind == "WALL")
                     {
                         Reference rw = ResolveWallRef(ctxDst, spec.Role, spec.NormCoord, bp.AxisMode, spec.StableSuffix);
+                        if (rw != null && spec.Role == "WALL_INTERNAL")
+                            resolvedInternalWallCount++;
                         double wc = spec.Role == "WALL_MIN"
                             ? (bp.AxisMode == "V" ? ctxDst.MinV : ctxDst.MinU)
                             : (spec.Role == "WALL_MAX"
@@ -1692,26 +2122,52 @@ namespace HT.PrecastModel.Revit.ShopDrawing
 
                         List<Fam2DInfo> bandFams;
                         if (bp.AxisMode == "H")
-                            bandFams = targetFams.Where(tf => Math.Abs(tf.VNorm - spec.VNorm) <= 0.25).ToList();
+                        {
+                            // Prefer tighter vertical band (0.15) first so upper ZF ferrules don't mix into recess GF band
+                            bandFams = targetFams.Where(tf => Math.Abs(tf.VNorm - spec.VNorm) <= 0.15).ToList();
+                            if (bandFams.Count == 0)
+                                bandFams = targetFams.Where(tf => Math.Abs(tf.VNorm - spec.VNorm) <= 0.25).ToList();
+                        }
                         else if (bp.AxisMode == "V")
+                        {
                             bandFams = targetFams.Where(tf => Math.Abs(tf.UNorm - spec.UNorm) <= 0.25).ToList();
+                        }
                         else
-                            bandFams = targetFams;
+                        {
+                            bandFams = targetFams.ToList();
+                        }
+
+                        // Narrow to matching TypeName when available in this band (e.g. FZ2096GF vs FZ2096ZF)
+                        if (!string.IsNullOrEmpty(spec.TypeName) && bandFams.Count > 1)
+                        {
+                            var sameType = bandFams.Where(tf => string.Equals(tf.TypeName, spec.TypeName, StringComparison.OrdinalIgnoreCase)).ToList();
+                            if (sameType.Count > 0)
+                                bandFams = sameType;
+                        }
 
                         // Strict band filtering: never fall back to a perpendicular/distant band!
                         if (bandFams.Count == 0) continue;
 
-                        bool shouldExpand = spec.ExpandFullBand && bandFams.Count != spec.SrcBandCount;
+                        bool shouldExpand = spec.ExpandFullBand;
                         string axMode = bp.AxisMode == "DIAG" ? "H" : bp.AxisMode;
 
                         if (shouldExpand)
                         {
-                            if (!expandedFamiliesDone.Add(spec.FamilyName)) continue;
-                            foreach (Fam2DInfo tf in bandFams)
+                            string bandKey = $"{spec.FamilyName}|{(bp.AxisMode == "V" ? Math.Round(spec.UNorm, 1) : Math.Round(spec.VNorm, 1))}";
+                            if (!expandedBandsDone.Add(bandKey)) continue;
+
+                            var orderedBand = bp.AxisMode == "V"
+                                ? bandFams.OrderBy(tf => tf.V).ToList()
+                                : bandFams.OrderBy(tf => tf.U).ToList();
+
+                            foreach (Fam2DInfo tf in orderedBand)
                             {
+                                usedTargetFamIds.Add(tf.Id);
                                 foreach (var (subRoleI, suffixI) in spec.Suffixes)
                                 {
-                                    Reference rf = ResolveFamilyInstanceRef(doc, tf.Elem, viewDst, subRoleI, suffixI, axMode, ctxDst.MinV, ctxDst.MaxV);
+                                    Reference rf = ResolveFamilyInstanceRef(
+                                        doc, tf.Elem, viewDst, subRoleI, suffixI, axMode,
+                                        ctxDst.MinV, ctxDst.MaxV, spec.SrcAbsDotX, spec.SrcAbsDotY);
                                     if (rf != null)
                                     {
                                         resolvedFamilyCount++;
@@ -1722,12 +2178,28 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                         }
                         else
                         {
-                            Fam2DInfo bestTf = bandFams
+                            // Edge side guard: prevent Left-edge CP1 from matching Right-edge CP1 on single-sided panels!
+                            var sideFiltered = bp.AxisMode == "H"
+                                ? bandFams.Where(tf => ShopDrawingMath.PassesEdgeSideGuard(spec.UNorm, tf.UNorm)).ToList()
+                                : (bp.AxisMode == "V"
+                                    ? bandFams.Where(tf => ShopDrawingMath.PassesEdgeSideGuard(spec.VNorm, tf.VNorm)).ToList()
+                                    : bandFams);
+                            if (sideFiltered.Count == 0) continue;
+
+                            // Avoid collapsing two distinct specs onto the exact same target FamilyInstance
+                            var unused = sideFiltered.Where(tf => !usedTargetFamIds.Contains(tf.Id)).ToList();
+                            var pickPool = unused.Count > 0 ? unused : sideFiltered;
+
+                            Fam2DInfo bestTf = pickPool
                                 .OrderBy(tf => Math.Abs(tf.UNorm - spec.UNorm) + Math.Abs(tf.VNorm - spec.VNorm))
                                 .First();
+                            usedTargetFamIds.Add(bestTf.Id);
+
                             foreach (var (subRoleI, suffixI) in spec.Suffixes)
                             {
-                                Reference rf = ResolveFamilyInstanceRef(doc, bestTf.Elem, viewDst, subRoleI, suffixI, axMode, ctxDst.MinV, ctxDst.MaxV);
+                                Reference rf = ResolveFamilyInstanceRef(
+                                    doc, bestTf.Elem, viewDst, subRoleI, suffixI, axMode,
+                                    ctxDst.MinV, ctxDst.MaxV, spec.SrcAbsDotX, spec.SrcAbsDotY);
                                 if (rf != null)
                                 {
                                     resolvedFamilyCount++;
@@ -1739,6 +2211,8 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                 }
 
                 if (hadFamilySpecs && resolvedFamilyCount == 0) continue;
+                // Skip stepped-recess wall-internal dims when target wall has no matching internal step!
+                if (hadInternalWallSpec && resolvedInternalWallCount == 0 && !hadFamilySpecs) continue;
                 if (refItems.Count < 2) continue;
 
                 // ---- Special Case 2: Angular Dimension (DB.Arc) ----
@@ -1860,16 +2334,17 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                     measureVec = dir3D;
                 }
 
-                // Expected segment count guard (prevents Revit silently dropping a non-parallel middle ferrule/tube ref!)
+                // Expected segment count & non-zero guard
                 int minReqSegs = (bp.SourceSegCount == 2 && refItems.Count == 3) ? 2 : 1;
+                double minSingleValFt = (bp.SourceSegCount == 1 && bp.SourceSingleValueFt > 0.02) ? 0.005 : 0.0;
 
                 var ra = new ReferenceArray();
                 foreach (var it in refItems) ra.Append(it.r);
 
-                Dimension nd = TryCreateDimInSubTx(doc, viewDst, dimLine, ra, bp.DimType, minReqSegs);
+                Dimension nd = TryCreateDimInSubTx(doc, viewDst, dimLine, ra, bp.DimType, minReqSegs, minSingleValFt);
 
-                // Candidate retry for 3-ref 2-segment dims (e.g. [105, 105] Ferrule-in-Recess or [100, 100] Grout Tube in Section A)
-                if (nd == null && minReqSegs == 2 && refItems.Count == 3)
+                // Candidate retry for 3-ref 2-segment dims OR zero-value flipped-family single-segment dims (e.g. Void Tube 700)
+                if (nd == null && ((minReqSegs == 2 && refItems.Count == 3) || (minSingleValFt > 0.0 && refItems.Count == 2)))
                 {
                     int famIdx = refItems.FindIndex(x => !x.isWall && x.srcTargetFi != null);
                     if (famIdx >= 0)
@@ -1880,7 +2355,7 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                             var altRa = new ReferenceArray();
                             for (int k = 0; k < refItems.Count; k++)
                                 altRa.Append(k == famIdx ? altRef : refItems[k].r);
-                            nd = TryCreateDimInSubTx(doc, viewDst, dimLine, altRa, bp.DimType, minRequiredSegments: 2);
+                            nd = TryCreateDimInSubTx(doc, viewDst, dimLine, altRa, bp.DimType, minReqSegs, minSingleValFt);
                             if (nd != null) break;
                         }
                     }
@@ -2035,6 +2510,9 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                 return null;
             }
 
+            bool preferSurfaceOnly = !string.IsNullOrEmpty(stableSuffix) &&
+                stableSuffix.EndsWith(":SURFACE", StringComparison.OrdinalIgnoreCase);
+
             if (axisMode == "H")
             {
                 if (role == "WALL_MIN") return wb.LeftRef;
@@ -2043,11 +2521,17 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                 double targetU = ctxDst.MinU + normCoord * ctxDst.SpanU;
                 var cands = new List<(double pos, int prio, Reference r)>();
                 foreach (var f in wb.UFaces)
-                    if (f.Coord > ctxDst.MinU + 0.005 && f.Coord < ctxDst.MaxU - 0.005)
+                    if (f.Coord > ctxDst.MinU + 0.005 && f.Coord < ctxDst.MaxU - 0.005 &&
+                        ShopDrawingMath.IsWithinWallInternalTolerance(f.Coord, targetU, ctxDst.SpanU))
                         cands.Add((f.Coord, 0, f.Ref));
-                foreach (var e in wb.VertEdges)
-                    if (e.Coord > ctxDst.MinU + 0.005 && e.Coord < ctxDst.MaxU - 0.005)
-                        cands.Add((e.Coord, 1, e.Ref));
+                if (!preferSurfaceOnly || cands.Count == 0)
+                {
+                    foreach (var e in wb.VertEdges)
+                        if (e.Coord > ctxDst.MinU + 0.005 && e.Coord < ctxDst.MaxU - 0.005 &&
+                            !preferSurfaceOnly &&
+                            ShopDrawingMath.IsWithinWallInternalTolerance(e.Coord, targetU, ctxDst.SpanU))
+                            cands.Add((e.Coord, 1, e.Ref));
+                }
                 return cands.Count > 0
                     ? cands.OrderBy(c => Math.Round(Math.Abs(c.pos - targetU), 2)).ThenBy(c => c.prio).First().r
                     : null;
@@ -2060,15 +2544,74 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                 double targetV = ctxDst.MinV + normCoord * ctxDst.SpanV;
                 var cands = new List<(double pos, int prio, Reference r)>();
                 foreach (var f in wb.VFaces)
-                    if (f.Coord > ctxDst.MinV + 0.005 && f.Coord < ctxDst.MaxV - 0.005)
+                    if (f.Coord > ctxDst.MinV + 0.005 && f.Coord < ctxDst.MaxV - 0.005 &&
+                        ShopDrawingMath.IsWithinWallInternalTolerance(f.Coord, targetV, ctxDst.SpanV))
                         cands.Add((f.Coord, 0, f.Ref));
-                foreach (var e in wb.HorizEdges)
-                    if (e.Coord > ctxDst.MinV + 0.005 && e.Coord < ctxDst.MaxV - 0.005)
-                        cands.Add((e.Coord, 1, e.Ref));
+                if (!preferSurfaceOnly || cands.Count == 0)
+                {
+                    foreach (var e in wb.HorizEdges)
+                        if (e.Coord > ctxDst.MinV + 0.005 && e.Coord < ctxDst.MaxV - 0.005 &&
+                            !preferSurfaceOnly &&
+                            ShopDrawingMath.IsWithinWallInternalTolerance(e.Coord, targetV, ctxDst.SpanV))
+                            cands.Add((e.Coord, 1, e.Ref));
+                }
                 return cands.Count > 0
                     ? cands.OrderBy(c => Math.Round(Math.Abs(c.pos - targetV), 2)).ThenBy(c => c.prio).First().r
                     : null;
             }
+        }
+
+        private static bool IsRefAlignedForMeasure(
+            Document doc,
+            FamilyInstance instance,
+            Reference r,
+            XYZ measureVec,
+            double dstAbsDotX,
+            double dstAbsDotY,
+            double dstAbsDotZ)
+        {
+            if (r == null || instance == null || measureVec == null) return false;
+            string rep = SafeStableRep(doc, r);
+
+            // Check named center reference planes against actual instance Transform axes
+            bool MatchesRefType(FamilyInstanceReferenceType rt)
+            {
+                try
+                {
+                    var rs = instance.GetReferences(rt);
+                    return rs != null && rs.Any(x => string.Equals(SafeStableRep(doc, x), rep, StringComparison.OrdinalIgnoreCase));
+                }
+                catch { return false; }
+            }
+
+            if (MatchesRefType(FamilyInstanceReferenceType.CenterLeftRight)) return dstAbsDotX >= 0.90;
+            if (MatchesRefType(FamilyInstanceReferenceType.CenterFrontBack)) return dstAbsDotY >= 0.90;
+            if (MatchesRefType(FamilyInstanceReferenceType.CenterElevation)) return dstAbsDotZ >= 0.90;
+
+            // Inspect underlying geometry orientation transformed into world space
+            try
+            {
+                Transform tr = instance.GetTransform();
+                GeometryObject go = instance.GetGeometryObjectFromReference(r);
+                if (go is PlanarFace pf && tr != null)
+                {
+                    XYZ worldN = tr.OfVector(pf.FaceNormal).Normalize();
+                    return Math.Abs(worldN.DotProduct(measureVec)) >= 0.90;
+                }
+                if (go is Line ln && tr != null)
+                {
+                    XYZ worldDir = tr.OfVector(ln.Direction).Normalize();
+                    return Math.Abs(worldDir.DotProduct(measureVec)) <= 0.10;
+                }
+                if (go is Edge ed && ed.AsCurve() is Line eln && tr != null)
+                {
+                    XYZ worldDir = tr.OfVector(eln.Direction).Normalize();
+                    return Math.Abs(worldDir.DotProduct(measureVec)) <= 0.10;
+                }
+            }
+            catch { }
+
+            return true;
         }
 
         private static Reference ResolveFamilyInstanceRef(
@@ -2079,13 +2622,45 @@ namespace HT.PrecastModel.Revit.ShopDrawing
             string stableSuffix,
             string axisMode,
             double wallMinV,
-            double wallMaxV)
+            double wallMaxV,
+            double srcAbsDotX = -1.0,
+            double srcAbsDotY = -1.0)
         {
             if (instance == null) return null;
             string fnameLow = (instance.Symbol?.FamilyName ?? string.Empty).ToLowerInvariant();
+            XYZ measureVec = axisMode == "V" ? view.UpDirection : view.RightDirection;
 
-            // 1. Exact StableRepresentation suffix match (excluding :CUT_EDGE — Clone 3.0)
-            if (!string.IsNullOrEmpty(stableSuffix) &&
+            double dstAbsDotX = 0.0, dstAbsDotY = 0.0, dstAbsDotZ = 0.0;
+            bool hasTransform = false;
+            try
+            {
+                Transform tr = instance.GetTransform();
+                if (tr != null)
+                {
+                    dstAbsDotX = Math.Abs(tr.BasisX.Normalize().DotProduct(measureVec));
+                    dstAbsDotY = Math.Abs(tr.BasisY.Normalize().DotProduct(measureVec));
+                    dstAbsDotZ = Math.Abs(tr.BasisZ.Normalize().DotProduct(measureVec));
+                    hasTransform = true;
+                }
+            }
+            catch { }
+
+            bool rotMismatch = hasTransform && srcAbsDotX >= 0.0 && srcAbsDotY >= 0.0 &&
+                ShopDrawingMath.IsFamilyRotationMismatch(srcAbsDotX, srcAbsDotY, dstAbsDotX, dstAbsDotY);
+
+            // 1. Grout Tube / Void Tube vertical height extreme face FIRST on elevation/PLAN views ONLY
+            //    (on top-down Section A, axisMode == "V" measures wall thickness to tube CENTER, e.g. [100, 100]!)
+            bool isElevationView = Math.Abs(view.ViewDirection.Z) < 0.85;
+            if (isElevationView && axisMode == "V" && (fnameLow.Contains("grout tube") || fnameLow.Contains("void tube")))
+            {
+                bool preferTop = fnameLow.Contains("grout") || (subRole == "TOP" && !fnameLow.Contains("void tube"));
+                Reference r = GetInstanceExtremeGeomRef(doc, instance, view, "V", preferTop, fnameLow.Contains("grout"), wallMinV);
+                if (r != null) return r;
+            }
+
+            // 2. Exact StableRepresentation suffix match ONLY when orientation matches & ref aligns with measureVec!
+            if (!rotMismatch &&
+                !string.IsNullOrEmpty(stableSuffix) &&
                 stableSuffix.IndexOf("CUT_EDGE", StringComparison.OrdinalIgnoreCase) < 0 &&
                 instance.Symbol != null)
             {
@@ -2093,53 +2668,66 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                 try
                 {
                     Reference r = Reference.ParseFromStableRepresentation(doc, instRep);
-                    if (r != null) return r;
+                    if (r != null && (!hasTransform || IsRefAlignedForMeasure(doc, instance, r, measureVec, dstAbsDotX, dstAbsDotY, dstAbsDotZ)))
+                        return r;
                 }
                 catch { }
             }
 
-            // 2. Grout Tube / Void Tube vertical height extreme face
-            if (axisMode == "V" && (fnameLow.Contains("grout tube") || fnameLow.Contains("void tube")))
-            {
-                bool preferTop = fnameLow.Contains("grout") || subRole == "TOP";
-                Reference r = GetInstanceExtremeGeomRef(doc, instance, view, "V", preferTop, fnameLow.Contains("grout"), wallMinV);
-                if (r != null) return r;
-            }
-
-            // 3. Explicit edge sub-roles (LEFT/RIGHT/TOP/BOTTOM)
+            // 3. Explicit edge sub-roles (LEFT/RIGHT/TOP/BOTTOM) — use World/View extreme face when rotated
             if ((subRole == "LEFT" || subRole == "RIGHT") && axisMode == "H")
             {
-                var rt = subRole == "LEFT" ? FamilyInstanceReferenceType.Left : FamilyInstanceReferenceType.Right;
-                Reference r = instance.GetReferences(rt)?.FirstOrDefault();
-                if (r != null) return r;
-                r = GetInstanceExtremeGeomRef(doc, instance, view, "H", subRole == "RIGHT", false, wallMinV);
-                if (r != null) return r;
+                if (!rotMismatch)
+                {
+                    var rt = subRole == "LEFT" ? FamilyInstanceReferenceType.Left : FamilyInstanceReferenceType.Right;
+                    Reference r = instance.GetReferences(rt)?.FirstOrDefault();
+                    if (r != null) return r;
+                }
+                Reference rGeom = GetInstanceExtremeGeomRef(doc, instance, view, "H", subRole == "RIGHT", false, wallMinV);
+                if (rGeom != null) return rGeom;
             }
             if ((subRole == "TOP" || subRole == "BOTTOM") && axisMode == "V")
             {
-                var rt = subRole == "TOP" ? FamilyInstanceReferenceType.Top : FamilyInstanceReferenceType.Bottom;
-                Reference r = instance.GetReferences(rt)?.FirstOrDefault();
-                if (r != null) return r;
-                r = GetInstanceExtremeGeomRef(doc, instance, view, "V", subRole == "TOP", false, wallMinV);
-                if (r != null) return r;
+                if (!rotMismatch)
+                {
+                    var rt = subRole == "TOP" ? FamilyInstanceReferenceType.Top : FamilyInstanceReferenceType.Bottom;
+                    Reference r = instance.GetReferences(rt)?.FirstOrDefault();
+                    if (r != null) return r;
+                }
+                Reference rGeom = GetInstanceExtremeGeomRef(doc, instance, view, "V", subRole == "TOP", false, wallMinV);
+                if (rGeom != null) return rGeom;
             }
 
-            // 4. Preferred center/strong/weak references
-            var prefTypes = axisMode == "H"
-                ? new[] { FamilyInstanceReferenceType.CenterLeftRight, FamilyInstanceReferenceType.CenterFrontBack, FamilyInstanceReferenceType.WeakReference, FamilyInstanceReferenceType.StrongReference }
-                : new[] { FamilyInstanceReferenceType.CenterElevation, FamilyInstanceReferenceType.CenterFrontBack, FamilyInstanceReferenceType.CenterLeftRight, FamilyInstanceReferenceType.WeakReference, FamilyInstanceReferenceType.StrongReference };
+            // 4. Transform-aware center/strong/weak references (immune to 90-deg Ferrule rotation!)
+            int alignedAxis = hasTransform ? ShopDrawingMath.ChooseAlignedLocalAxis(dstAbsDotX, dstAbsDotY, dstAbsDotZ) : -1;
+            FamilyInstanceReferenceType[] prefTypes;
+            if (alignedAxis == 0)
+                prefTypes = new[] { FamilyInstanceReferenceType.CenterLeftRight, FamilyInstanceReferenceType.StrongReference, FamilyInstanceReferenceType.WeakReference };
+            else if (alignedAxis == 1)
+                prefTypes = new[] { FamilyInstanceReferenceType.CenterFrontBack, FamilyInstanceReferenceType.StrongReference, FamilyInstanceReferenceType.WeakReference };
+            else if (alignedAxis == 2)
+                prefTypes = new[] { FamilyInstanceReferenceType.CenterElevation, FamilyInstanceReferenceType.StrongReference, FamilyInstanceReferenceType.WeakReference };
+            else
+                prefTypes = axisMode == "H"
+                    ? new[] { FamilyInstanceReferenceType.CenterLeftRight, FamilyInstanceReferenceType.CenterFrontBack, FamilyInstanceReferenceType.WeakReference, FamilyInstanceReferenceType.StrongReference }
+                    : new[] { FamilyInstanceReferenceType.CenterElevation, FamilyInstanceReferenceType.CenterFrontBack, FamilyInstanceReferenceType.CenterLeftRight, FamilyInstanceReferenceType.WeakReference, FamilyInstanceReferenceType.StrongReference };
 
             foreach (var rt in prefTypes)
             {
                 try
                 {
                     Reference r = instance.GetReferences(rt)?.FirstOrDefault();
-                    if (r != null) return r;
+                    if (r != null && (!hasTransform || IsRefAlignedForMeasure(doc, instance, r, measureVec, dstAbsDotX, dstAbsDotY, dstAbsDotZ)))
+                        return r;
                 }
                 catch { }
             }
 
-            // 5. Fallback indexed surface reps
+            // 5. Fallback extreme geometry in view coordinates (guaranteed perpendicular to measureVec!)
+            Reference rViewGeom = GetInstanceExtremeGeomRef(doc, instance, view, axisMode, null, false, wallMinV);
+            if (rViewGeom != null) return rViewGeom;
+
+            // 6. Last-resort indexed surface reps (orientation-checked)
             if (instance.Symbol != null)
             {
                 foreach (int idxSurf in new[] { 4, 1, 2, 3, 5, 6 })
@@ -2148,13 +2736,14 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                     {
                         string repTry = $"{instance.UniqueId}:0:INSTANCE:{instance.Symbol.UniqueId}:{idxSurf}:SURFACE";
                         Reference r = Reference.ParseFromStableRepresentation(doc, repTry);
-                        if (r != null) return r;
+                        if (r != null && (!hasTransform || IsRefAlignedForMeasure(doc, instance, r, measureVec, dstAbsDotX, dstAbsDotY, dstAbsDotZ)))
+                            return r;
                     }
                     catch { }
                 }
             }
 
-            return GetInstanceExtremeGeomRef(doc, instance, view, axisMode, null, false, wallMinV);
+            return null;
         }
 
         private static Reference GetInstanceExtremeGeomRef(
@@ -3019,7 +3608,8 @@ namespace HT.PrecastModel.Revit.ShopDrawing
             Line line,
             ReferenceArray refs,
             DimensionType dimType,
-            int minRequiredSegments = 1)
+            int minRequiredSegments = 1,
+            double minSingleValueFt = 0.0)
         {
             if (refs == null || refs.Size < 2 || line == null) return null;
             try
@@ -3034,7 +3624,33 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                     if (d != null && d.IsValidObject && doc.GetElement(d.Id) != null)
                     {
                         int actualSegs = d.NumberOfSegments > 0 ? d.NumberOfSegments : 1;
-                        if (actualSegs >= minRequiredSegments)
+                        bool valOk = true;
+                        if (minSingleValueFt > 0.0 && d.NumberOfSegments == 0)
+                        {
+                            try
+                            {
+                                if (!d.Value.HasValue || d.Value.Value < minSingleValueFt)
+                                    valOk = false;
+                            }
+                            catch { }
+                        }
+                        else if (minRequiredSegments >= 2 && d.NumberOfSegments >= 2)
+                        {
+                            try
+                            {
+                                for (int sIdx = 0; sIdx < d.NumberOfSegments; sIdx++)
+                                {
+                                    double? sv = d.Segments.get_Item(sIdx)?.Value;
+                                    if (!sv.HasValue || sv.Value < 0.005)
+                                    {
+                                        valOk = false;
+                                        break;
+                                    }
+                                }
+                            }
+                            catch { }
+                        }
+                        if (actualSegs >= minRequiredSegments && valOk)
                         {
                             st.Commit();
                             return d;

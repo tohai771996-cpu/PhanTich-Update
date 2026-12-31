@@ -122,5 +122,202 @@ namespace HT.PrecastModel.Tests
             Assert.Equal(6800, tot);
             Assert.Equal("9@200=1800", ShopDrawingMath.FormatRepeatSpacing(9, 200));
         }
+
+        [Fact]
+        public void ChooseAlignedLocalAxis_Handles90DegRotatedFerrule()
+        {
+            // L2P018 ferrule rotated 90 deg: BasisX // V (0,1,0), BasisY // H (-1,0,0)
+            // L2P003 ferrule at 0 deg: BasisX // H (1,0,0), BasisY // V (0,1,0)
+            Assert.True(ShopDrawingMath.IsFamilyRotationMismatch(0.0, 1.0, 1.0, 0.0));
+            Assert.False(ShopDrawingMath.IsFamilyRotationMismatch(1.0, 0.0, 0.99, 0.01));
+
+            // Horizontal measure on L2P003 -> BasisX (0 = CenterLeftRight)
+            Assert.Equal(0, ShopDrawingMath.ChooseAlignedLocalAxis(1.0, 0.0, 0.0));
+            // Vertical measure on L2P003 -> BasisY (1 = CenterFrontBack)
+            Assert.Equal(1, ShopDrawingMath.ChooseAlignedLocalAxis(0.0, 1.0, 0.0));
+            // Elevation measure -> BasisZ (2 = CenterElevation)
+            Assert.Equal(2, ShopDrawingMath.ChooseAlignedLocalAxis(0.0, 0.0, 1.0));
+            // 45-degree unaligned -> -1
+            Assert.Equal(-1, ShopDrawingMath.ChooseAlignedLocalAxis(0.707, 0.707, 0.0));
+        }
+
+        [Fact]
+        public void PassesEdgeSideGuard_BlocksLeftCP1JumpingToRightEdgeOnL2P024()
+        {
+            // Left CP1 on L2P018 (uN = 0.033) must reject Right CP1 on L2P024 (uN = 0.961)
+            Assert.False(ShopDrawingMath.PassesEdgeSideGuard(0.033, 0.961));
+            // Left CP1 on L2P018 matches Left CP1 on L2P003 (uN = 0.034)
+            Assert.True(ShopDrawingMath.PassesEdgeSideGuard(0.033, 0.034));
+            // Right CP1 on L2P018 (uN = 0.967) matches Right CP1 on L2P024 (uN = 0.961)
+            Assert.True(ShopDrawingMath.PassesEdgeSideGuard(0.967, 0.961));
+            // Interior element (uN = 0.50) is not edge-restricted
+            Assert.True(ShopDrawingMath.PassesEdgeSideGuard(0.50, 0.85));
+        }
+
+        [Fact]
+        public void IsWithinWallInternalTolerance_RejectsOppositeBevelEdge()
+        {
+            // L2P024 span = 16.82 ft, target recess step at 13.52 ft, bevel edge at 0.40 ft
+            Assert.False(ShopDrawingMath.IsWithinWallInternalTolerance(0.40, 13.52, 16.82));
+            // L2P010 span = 23.49 ft, target 18.89 ft, unrelated edge at 11.84 ft
+            Assert.False(ShopDrawingMath.IsWithinWallInternalTolerance(11.84, 18.89, 23.49));
+            // Genuine nearby step within 1.0 ft
+            Assert.True(ShopDrawingMath.IsWithinWallInternalTolerance(13.0, 13.52, 16.82));
+        }
+
+        [Fact]
+        public void TryUpdateQuantityCalloutText_UpdatesHPCECalloutsAndDeletesZeroCP1()
+        {
+            // Void Tube: 11 -> 13 on L2P010
+            Assert.True(ShopDrawingMath.TryUpdateQuantityCalloutText(
+                "11/V70 - CENTRAL", 11, 13, out string u1, out bool del1));
+            Assert.False(del1);
+            Assert.Equal("13/V70 - CENTRAL", u1);
+
+            // Grout Tube multiline with vertical tab: 11 -> 9 on L2P024
+            Assert.True(ShopDrawingMath.TryUpdateQuantityCalloutText(
+                "11/T70 NF\x0bCENTRAL", 11, 9, out string u2, out bool del2));
+            Assert.False(del2);
+            Assert.Equal("9/T70 NF\x0bCENTRAL", u2);
+
+            // Ferrule: 16 -> 18 on L2P010
+            Assert.True(ShopDrawingMath.TryUpdateQuantityCalloutText(
+                "16/F20G NF", 16, 18, out string u3, out bool del3));
+            Assert.False(del3);
+            Assert.Equal("18/F20G NF", u3);
+
+            // Lifter: 4 -> 2 on L2P024
+            Assert.True(ShopDrawingMath.TryUpdateQuantityCalloutText(
+                "4/EL2", 4, 2, out string u4, out bool del4));
+            Assert.False(del4);
+            Assert.Equal("2/EL2", u4);
+
+            // Left CP1 on L2P024: 4 -> 0 => delete!
+            Assert.True(ShopDrawingMath.TryUpdateQuantityCalloutText(
+                "4/CP1-NF\rNO RECESS", 4, 0, out _, out bool del5));
+            Assert.True(del5);
+
+            // Non-quantity notes must never be modified
+            Assert.False(ShopDrawingMath.TryUpdateQuantityCalloutText(
+                "20mm RECESS NF", 11, 9, out _, out bool del6));
+            Assert.False(del6);
+
+            // Mismatched source count guard prevents false edits
+            Assert.False(ShopDrawingMath.TryUpdateQuantityCalloutText(
+                "11/V70 - CENTRAL", 9, 13, out _, out bool del7));
+            Assert.False(del7);
+        }
+
+        [Fact]
+        public void ComputeRebarDotRowPositions_TrimsShorterWallAndExpandsLongerWall()
+        {
+            // 30 dots along 20.4 ft wall (6220 mm) with ~0.2 ft covers
+            var srcUs = new System.Collections.Generic.List<double>();
+            for (int i = 0; i < 30; i++)
+                srcUs.Add(0.2 + i * (20.0 / 29.0));
+
+            // Shorter wall L2P024 (~16.82 ft = 5126 mm)
+            var shortUs = ShopDrawingMath.ComputeRebarDotRowPositions(srcUs, 0.0, 20.4, 10.0, 26.82);
+            Assert.InRange(shortUs.Count, 22, 26);
+            Assert.Equal(10.2, shortUs[0], 3);
+            Assert.Equal(26.62, shortUs[shortUs.Count - 1], 3);
+
+            // Longer wall L2P010 (~23.49 ft = 7160 mm)
+            var longUs = ShopDrawingMath.ComputeRebarDotRowPositions(srcUs, 0.0, 20.4, 0.0, 23.49);
+            Assert.InRange(longUs.Count, 33, 37);
+            Assert.Equal(0.2, longUs[0], 3);
+            Assert.Equal(23.29, longUs[longUs.Count - 1], 3);
+        }
+
+        [Fact]
+        public void ComputeAdjustedSectionCropMarginFt_AppliesCappedExtraCalloutMargin()
+        {
+            // L2P018 Section A: base 1.076 ft, extra 4.6 ft -> 5.676 ft (capped at +5.0)
+            Assert.Equal(5.676, ShopDrawingMath.ComputeAdjustedSectionCropMarginFt(1.076, 4.6), 3);
+            Assert.Equal(6.076, ShopDrawingMath.ComputeAdjustedSectionCropMarginFt(1.076, 9.0), 3);
+            // Tiny extra (<0.35 ft) ignored
+            Assert.Equal(1.076, ShopDrawingMath.ComputeAdjustedSectionCropMarginFt(1.076, 0.2), 3);
+        }
+
+        [Fact]
+        public void CutNormAndBottomHeightRatio_RoundTripTopDownOrientation()
+        {
+            // Section A at 491mm / 2880mm = 0.1705 from bottom -> top-down cutNorm = 0.8295
+            double zRatioA = 491.0 / 2880.0;
+            double cutNormA = ShopDrawingMath.CutNormFromBottomHeightRatio(zRatioA);
+            Assert.Equal(1.0 - zRatioA, cutNormA, 6);
+            Assert.Equal(zRatioA, ShopDrawingMath.BottomHeightRatioFromCutNorm(cutNormA), 6);
+
+            // Clamped safely inside [0.05 .. 0.95]
+            Assert.Equal(0.95, ShopDrawingMath.CutNormFromBottomHeightRatio(-0.5), 6);
+            Assert.Equal(0.05, ShopDrawingMath.CutNormFromBottomHeightRatio(1.5), 6);
+        }
+
+        [Fact]
+        public void ApplyViewportAndScheduleOverrides_DoesNotMutateTemplateSnapshot()
+        {
+            var srcVp = new TemplateViewportInfo
+            {
+                ViewId = 101,
+                ViewName = "B - L2P018",
+                BoxCenterX = 5.442,
+                BoxCenterY = 0.001,
+                OutlineMinX = 5.269,
+                OutlineMaxX = 5.615,
+                OutlineMinY = -0.113,
+                OutlineMaxY = 0.115,
+                LabelSheetX = 5.496,
+                LabelSheetY = -0.047,
+                CutPlaneNormAlongViewDir = 0.24,
+                DetailAnchorNormU = 0.04,
+                CropWidthFt = 2.5,
+                IsLocalDetailCrop = true
+            };
+            var secOv = new SectionPlacementOverride
+            {
+                TemplateViewId = 101,
+                CutPlaneNormAlongViewDir = 0.55,
+                DetailAnchorNormU = 0.96,
+                DetailCropWidthFt = 3.2
+            };
+            var vpOv = new ViewportSheetOverride { TemplateViewId = 101, DeltaSheetXFt = 0.10, DeltaSheetYFt = -0.05 };
+
+            TemplateViewportInfo eff = ShopDrawingMath.ApplyViewportOverrides(srcVp, secOv, vpOv);
+            Assert.Equal(5.542, eff.BoxCenterX, 6);
+            Assert.Equal(-0.049, eff.BoxCenterY, 6);
+            Assert.Equal(5.596, eff.LabelSheetX, 6);
+            Assert.Equal(-0.097, eff.LabelSheetY, 6);
+            Assert.Equal(0.55, eff.CutPlaneNormAlongViewDir, 6);
+            Assert.Equal(0.96, eff.DetailAnchorNormU, 6);
+            Assert.Equal(3.2, eff.CropWidthFt, 6);
+
+            // Original template snapshot untouched
+            Assert.Equal(5.442, srcVp.BoxCenterX, 6);
+            Assert.Equal(0.04, srcVp.DetailAnchorNormU, 6);
+
+            var srcSc = new TemplateScheduleInfo { ScheduleViewId = 202, PointX = 5.95, PointY = 0.07 };
+            srcSc.ColumnWidthsFt.Add(0.12);
+            TemplateScheduleInfo effSc = ShopDrawingMath.ApplyScheduleOverride(
+                srcSc, new ScheduleSheetOverride { TemplateScheduleViewId = 202, DeltaSheetXFt = -0.08, DeltaSheetYFt = 0.04 });
+            Assert.Equal(5.87, effSc.PointX, 6);
+            Assert.Equal(0.11, effSc.PointY, 6);
+            Assert.Single(effSc.ColumnWidthsFt);
+            Assert.Equal(5.95, srcSc.PointX, 6);
+        }
+
+        [Fact]
+        public void ShopDrawingConfigStorage_RemembersTemplatePerProjectAndFallback()
+        {
+            var prefs = new ShopDrawingUserPrefs();
+            prefs.SetPreferredTemplateSheetNumber("Project_A", "L2P018");
+            prefs.SetPreferredTemplateSheetNumber("Project_B", "L1P010");
+
+            string json = ShopDrawingConfigStorage.Serialize(prefs);
+            ShopDrawingUserPrefs loaded = ShopDrawingConfigStorage.Deserialize(json);
+
+            Assert.Equal("L2P018", loaded.GetPreferredTemplateSheetNumber("project_a"));
+            Assert.Equal("L1P010", loaded.GetPreferredTemplateSheetNumber("PROJECT_B"));
+            Assert.Equal("L1P010", loaded.GetPreferredTemplateSheetNumber("Unknown_Project"));
+        }
     }
 }

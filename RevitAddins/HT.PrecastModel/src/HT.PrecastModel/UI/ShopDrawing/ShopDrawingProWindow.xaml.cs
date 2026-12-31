@@ -7,6 +7,7 @@ using System.Windows.Media;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using HT.PrecastModel.Core.AutoDim;
+using HT.PrecastModel.Core.Licensing;
 using HT.PrecastModel.Core.ShopDrawing;
 using HT.PrecastModel.Revit.AutoDim;
 using HT.PrecastModel.Revit.ShopDrawing;
@@ -23,6 +24,12 @@ namespace HT.PrecastModel.UI.ShopDrawing
         private SheetTemplateSnapshot _currentSnapshot;
         private AutoDimCatalogSnapshot _dimCatalog;
         private AutoDimSettings _autoDimSettings;
+        private ShopDrawingUserPrefs _userPrefs = new ShopDrawingUserPrefs();
+        private string _projectKey = string.Empty;
+        private LicenseValidationResult _fullCloneLicense;
+        private readonly Dictionary<long, AssemblyElevationPreviewData> _previewCache = new Dictionary<long, AssemblyElevationPreviewData>();
+        private readonly Dictionary<long, AssemblyLayoutOverride> _assemblyOverrides = new Dictionary<long, AssemblyLayoutOverride>();
+        private long _previewAssemblyId = -1;
         private long _lastCreatedSheetId = -1;
         private bool _isLoading = true;
         private bool _isBusy;
@@ -44,13 +51,22 @@ namespace HT.PrecastModel.UI.ShopDrawing
                 _handler.DataRefreshed += OnDataRefreshed;
                 _handler.TemplateAnalyzed += OnTemplateAnalyzed;
                 _handler.ActiveSheetResolved += OnActiveSheetResolved;
+                _handler.AssemblyPreviewLoaded += OnAssemblyPreviewLoaded;
                 _handler.StatusReported += OnStatusReported;
+            }
+
+            if (SheetPreview != null)
+            {
+                SheetPreview.OverrideChanged += OnPreviewOverrideChanged;
+                SheetPreview.ApplyOverrideToAllRequested += OnApplyOverrideToAllRequested;
+                SheetPreview.ResetOverrideRequested += OnResetOverrideRequested;
             }
 
             Closed += OnWindowClosed;
 
             LoadInitialDataSync(initialDoc, initialUidoc);
             _isLoading = false;
+            RefreshFullCloneLicenseUi();
             RefreshPreview();
             UpdateActionButtonVisual();
         }
@@ -64,7 +80,14 @@ namespace HT.PrecastModel.UI.ShopDrawing
                 _handler.DataRefreshed -= OnDataRefreshed;
                 _handler.TemplateAnalyzed -= OnTemplateAnalyzed;
                 _handler.ActiveSheetResolved -= OnActiveSheetResolved;
+                _handler.AssemblyPreviewLoaded -= OnAssemblyPreviewLoaded;
                 _handler.StatusReported -= OnStatusReported;
+            }
+            if (SheetPreview != null)
+            {
+                SheetPreview.OverrideChanged -= OnPreviewOverrideChanged;
+                SheetPreview.ApplyOverrideToAllRequested -= OnApplyOverrideToAllRequested;
+                SheetPreview.ResetOverrideRequested -= OnResetOverrideRequested;
             }
             try { _extEvent?.Dispose(); } catch { }
         }
@@ -72,6 +95,8 @@ namespace HT.PrecastModel.UI.ShopDrawing
         private void LoadInitialDataSync(Document doc, UIDocument uidoc)
         {
             if (doc == null) return;
+            _projectKey = doc.Title ?? string.Empty;
+            _userPrefs = ShopDrawingConfigStorage.Load();
 
             var payload = new ShopDrawingRefreshPayload
             {
@@ -116,8 +141,26 @@ namespace HT.PrecastModel.UI.ShopDrawing
 
                 _allAssemblies = payload.Assemblies ?? new List<AssemblyTargetItem>();
                 foreach (var a in _allAssemblies)
+                {
                     a.IsChecked = prevChecked.Contains(a.AssemblyId);
+                    a.HasCustomLayout = _assemblyOverrides.TryGetValue(a.AssemblyId, out var ov) && ov.HasAnyOverride;
+                }
                 ApplyAssemblyFilter();
+
+                // Pre-load elevation preview for first checked (or first visible) assembly synchronously on init
+                if (initialDoc != null)
+                {
+                    var initTarget = _allAssemblies.FirstOrDefault(a => a.IsChecked) ?? _allAssemblies.FirstOrDefault();
+                    if (initTarget != null)
+                    {
+                        _previewAssemblyId = initTarget.AssemblyId;
+                        if (initialDoc.GetElement(new ElementId(initTarget.AssemblyId)) is AssemblyInstance initAsm)
+                        {
+                            var prev = SheetTemplateAnalyzer.ExtractAssemblyPreviewData(initialDoc, initAsm);
+                            if (prev != null) _previewCache[initTarget.AssemblyId] = prev;
+                        }
+                    }
+                }
 
                 _dimCatalog = payload.DimCatalog;
                 _autoDimSettings = AutoDimConfigStorage.Load();
@@ -154,9 +197,19 @@ namespace HT.PrecastModel.UI.ShopDrawing
 
         private void ApplyTemplateSnapshot(SheetTemplateSnapshot snap)
         {
+            bool sheetChanged = _currentSnapshot == null || snap == null || _currentSnapshot.SheetId != snap.SheetId;
+            if (sheetChanged && _assemblyOverrides.Count > 0)
+            {
+                _assemblyOverrides.Clear();
+                foreach (var a in _allAssemblies) a.HasCustomLayout = false;
+                LstAssemblies?.Items.Refresh();
+            }
+
             _currentSnapshot = snap;
             if (_currentSnapshot != null)
             {
+                if (!_isLoading)
+                    SaveRememberedTemplateSheet(_currentSnapshot.SheetNumber);
                 LblTemplateSummary.Text = _currentSnapshot.SummaryText;
                 IcTemplateViews.ItemsSource = _currentSnapshot.Viewports;
                 IcTemplateSchedules.ItemsSource = _currentSnapshot.Schedules;
@@ -212,6 +265,22 @@ namespace HT.PrecastModel.UI.ShopDrawing
             var selScheds = _currentSnapshot != null ? new HashSet<long>(_currentSnapshot.Schedules.Where(s => s.IsSelected).Select(s => s.ScheduleViewId)) : null;
             var selLegs = _currentSnapshot != null ? new HashSet<long>(_currentSnapshot.Legends.Where(l => l.IsSelected).Select(l => l.LegendViewId)) : null;
 
+            AssemblyElevationPreviewData asmPrev = null;
+            AssemblyLayoutOverride activeOv = null;
+            if (_previewAssemblyId > 0)
+            {
+                _previewCache.TryGetValue(_previewAssemblyId, out asmPrev);
+                ShopDrawingTabMode activeMode = GetActiveTabMode();
+                if (activeMode == ShopDrawingTabMode.LayoutOnly || activeMode == ShopDrawingTabMode.SheetAndAutoDim)
+                {
+                    if (!_assemblyOverrides.TryGetValue(_previewAssemblyId, out activeOv))
+                    {
+                        activeOv = new AssemblyLayoutOverride { AssemblyId = _previewAssemblyId };
+                        _assemblyOverrides[_previewAssemblyId] = activeOv;
+                    }
+                }
+            }
+
             SheetPreview.UpdatePreview(
                 _currentSnapshot,
                 GetActiveTabMode(),
@@ -220,7 +289,162 @@ namespace HT.PrecastModel.UI.ShopDrawing
                 ChkIncludeLegends?.IsChecked == true,
                 selViews,
                 selScheds,
-                selLegs);
+                selLegs,
+                asmPrev,
+                activeOv);
+        }
+
+        private void RequestPreviewAssembly(long asmId)
+        {
+            if (asmId <= 0) return;
+            _previewAssemblyId = asmId;
+            if (_previewCache.ContainsKey(asmId))
+            {
+                RefreshPreview();
+                return;
+            }
+            if (_handler != null && _extEvent != null && !_isBusy)
+            {
+                _handler.PendingPreviewAssemblyId = asmId;
+                _handler.PendingAction = ShopDrawingActionKind.PreviewAssembly;
+                _extEvent.Raise();
+            }
+        }
+
+        private void OnAssemblyPreviewLoaded(AssemblyElevationPreviewData data)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (data == null) return;
+                _previewCache[data.AssemblyId] = data;
+                if (data.AssemblyId == _previewAssemblyId)
+                    RefreshPreview();
+            }));
+        }
+
+        private void OnPreviewOverrideChanged()
+        {
+            if (_previewAssemblyId <= 0) return;
+            var item = _allAssemblies.FirstOrDefault(a => a.AssemblyId == _previewAssemblyId);
+            if (item != null)
+            {
+                bool hasOv = _assemblyOverrides.TryGetValue(_previewAssemblyId, out var ov) && ov.HasAnyOverride;
+                if (item.HasCustomLayout != hasOv)
+                {
+                    item.HasCustomLayout = hasOv;
+                    LstAssemblies.Items.Refresh();
+                }
+            }
+        }
+
+        private void OnApplyOverrideToAllRequested()
+        {
+            if (_previewAssemblyId <= 0 ||
+                !_assemblyOverrides.TryGetValue(_previewAssemblyId, out var srcOv) ||
+                !srcOv.HasAnyOverride)
+                return;
+
+            var checkedAsms = _allAssemblies.Where(a => a.IsChecked).ToList();
+            if (checkedAsms.Count == 0)
+            {
+                LblStatus.Text = "Hãy tick chọn các Assembly đích muốn áp dụng cùng vị trí Section.";
+                return;
+            }
+
+            foreach (var a in checkedAsms)
+            {
+                _assemblyOverrides[a.AssemblyId] = srcOv.CloneForAssembly(a.AssemblyId);
+                a.HasCustomLayout = true;
+            }
+            LstAssemblies.Items.Refresh();
+            LblStatus.Text = $"Đã áp dụng cấu hình vị trí Section / A3 cho {checkedAsms.Count} Assembly đang tick (Gói 1 & Gói 2).";
+        }
+
+        private void OnResetOverrideRequested()
+        {
+            if (_previewAssemblyId <= 0) return;
+            _assemblyOverrides.Remove(_previewAssemblyId);
+            var item = _allAssemblies.FirstOrDefault(a => a.AssemblyId == _previewAssemblyId);
+            if (item != null)
+            {
+                item.HasCustomLayout = false;
+                LstAssemblies.Items.Refresh();
+            }
+            RefreshPreview();
+            LblStatus.Text = $"Đã đặt lại vị trí Section / A3 của {item?.AssemblyName ?? "tấm đang chọn"} về mặc định theo Sheet mẫu.";
+        }
+
+        private void RefreshFullCloneLicenseUi()
+        {
+            _fullCloneLicense = FullCloneLicenseService.ValidateInstalledLicense();
+            bool valid = _fullCloneLicense != null && _fullCloneLicense.IsValid;
+
+            if (TxtMachineId != null)
+                TxtMachineId.Text = MachineFingerprint.GetCurrentMachineId();
+
+            if (TabItemFullClone != null)
+                TabItemFullClone.Header = valid
+                    ? "  ✓ 3. Full Clone 3.0 (Gói C)  "
+                    : "  🔒 3. Full Clone 3.0 (Gói C)  ";
+
+            if (PnlTab3Locked != null)
+                PnlTab3Locked.Visibility = valid ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
+            if (PnlTab3Unlocked != null)
+                PnlTab3Unlocked.Visibility = valid ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+
+            if (valid && LblLicenseBanner != null)
+                LblLicenseBanner.Text = $"✓ Đã kích hoạt Gói C: {_fullCloneLicense.ShortSummary}";
+            else if (!valid && LblLicenseFeedback != null && _fullCloneLicense != null &&
+                     _fullCloneLicense.Status != LicenseValidationStatus.Missing)
+                LblLicenseFeedback.Text = _fullCloneLicense.Message;
+
+            UpdateActionButtonVisual();
+        }
+
+        private void BtnCopyMachineId_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                string mid = MachineFingerprint.GetCurrentMachineId();
+                Clipboard.SetText(mid);
+                LblLicenseFeedback.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x04, 0x78, 0x57));
+                LblLicenseFeedback.Text = $"Đã copy Mã Máy: {mid}";
+            }
+            catch { }
+        }
+
+        private void BtnActivateLicense_Click(object sender, RoutedEventArgs e)
+        {
+            string rawKey = TxtLicenseKeyInput?.Text ?? string.Empty;
+            LicenseValidationResult res = FullCloneLicenseService.ActivateAndSaveLicense(rawKey);
+            if (res.IsValid)
+            {
+                TxtLicenseKeyInput.Text = string.Empty;
+                LblLicenseFeedback.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x04, 0x78, 0x57));
+                LblLicenseFeedback.Text = res.Message;
+                LblStatus.Text = res.Message;
+                RefreshFullCloneLicenseUi();
+            }
+            else
+            {
+                LblLicenseFeedback.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xB9, 0x1C, 0x1C));
+                LblLicenseFeedback.Text = res.Message;
+            }
+        }
+
+        private void BtnDeactivateLicense_Click(object sender, RoutedEventArgs e)
+        {
+            var res = MessageBox.Show(
+                "Bạn có chắc muốn gỡ bỏ License Gói C trên máy này để nhập Key khác không?",
+                "Quản lý License Gói C",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            if (res != MessageBoxResult.Yes) return;
+
+            FullCloneLicenseService.ClearInstalledLicense();
+            LblLicenseFeedback.Text = string.Empty;
+            RefreshFullCloneLicenseUi();
+            LblStatus.Text = "Đã gỡ License Gói C. Bạn có thể nhập License Key mới ở Tab 3.";
         }
 
         private void UpdateActionButtonVisual()
@@ -229,18 +453,26 @@ namespace HT.PrecastModel.UI.ShopDrawing
             ShopDrawingTabMode mode = GetActiveTabMode();
             if (mode == ShopDrawingTabMode.LayoutOnly)
             {
+                BtnExecute.IsEnabled = !_isBusy;
                 BtnExecute.Content = "Chạy Gói A — Tạo Sheet, Views & Schedules";
                 BtnExecute.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x02, 0x84, 0xC7));
             }
             else if (mode == ShopDrawingTabMode.SheetAndAutoDim)
             {
+                BtnExecute.IsEnabled = !_isBusy;
                 BtnExecute.Content = "Chạy Gói B — Tạo Sheet + Auto Dim Pro";
                 BtnExecute.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x05, 0x96, 0x69));
             }
             else
             {
-                BtnExecute.Content = "Chạy Gói C — Full Clone 3.0 (2D + Tags + Dims)";
-                BtnExecute.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x7C, 0x3A, 0xED));
+                bool licOk = _fullCloneLicense != null && _fullCloneLicense.IsValid;
+                BtnExecute.IsEnabled = !_isBusy && licOk;
+                BtnExecute.Content = licOk
+                    ? "Chạy Gói C — Full Clone 3.0 (2D + Tags + Dims)"
+                    : "🔒 Gói C cần kích hoạt License ở trên";
+                BtnExecute.Background = new SolidColorBrush(licOk
+                    ? System.Windows.Media.Color.FromRgb(0x7C, 0x3A, 0xED)
+                    : System.Windows.Media.Color.FromRgb(0x94, 0xA3, 0xB8));
             }
         }
 
@@ -270,9 +502,15 @@ namespace HT.PrecastModel.UI.ShopDrawing
                 CboTemplateSheet.ItemsSource = filtered;
                 int idx = keepSheetId > 0 ? filtered.FindIndex(s => s.SheetId == keepSheetId) : -1;
                 if (idx < 0 && string.IsNullOrEmpty(q))
-                    idx = filtered.FindIndex(s => string.Equals(s.SheetNumber, "L1P010", StringComparison.OrdinalIgnoreCase));
+                {
+                    string savedNum = _userPrefs?.GetPreferredTemplateSheetNumber(_projectKey);
+                    if (!string.IsNullOrWhiteSpace(savedNum))
+                        idx = filtered.FindIndex(s => string.Equals(s.SheetNumber, savedNum, StringComparison.OrdinalIgnoreCase));
+                }
                 if (idx < 0 && activeSheetId > 0)
                     idx = filtered.FindIndex(s => s.SheetId == activeSheetId);
+                if (idx < 0 && string.IsNullOrEmpty(q))
+                    idx = filtered.FindIndex(s => string.Equals(s.SheetNumber, "L1P010", StringComparison.OrdinalIgnoreCase));
                 if (idx < 0 && filtered.Count > 0)
                     idx = 0;
 
@@ -319,7 +557,7 @@ namespace HT.PrecastModel.UI.ShopDrawing
         private void SetBusy(bool busy, string statusMsg = null)
         {
             _isBusy = busy;
-            BtnExecute.IsEnabled = !busy;
+            UpdateActionButtonVisual();
             BtnPickFromModel.IsEnabled = !busy;
             BtnRefresh.IsEnabled = !busy;
             if (!string.IsNullOrEmpty(statusMsg))
@@ -387,7 +625,9 @@ namespace HT.PrecastModel.UI.ShopDrawing
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 SetBusy(false);
+                _previewCache.Clear();
                 ApplyRefreshPayload(payload, preserveChecked: true);
+                if (_previewAssemblyId > 0) RequestPreviewAssembly(_previewAssemblyId);
                 LblStatus.Text = $"Đã làm mới: {_templateSheets.Count} Sheet mẫu, {_allAssemblies.Count} Assembly.";
             }));
         }
@@ -397,13 +637,22 @@ namespace HT.PrecastModel.UI.ShopDrawing
             Dispatcher.BeginInvoke(new Action(() => ApplyTemplateSnapshot(snap)));
         }
 
+        private void SaveRememberedTemplateSheet(string sheetNumber)
+        {
+            if (string.IsNullOrWhiteSpace(sheetNumber)) return;
+            if (_userPrefs == null) _userPrefs = new ShopDrawingUserPrefs();
+            _userPrefs.SetPreferredTemplateSheetNumber(_projectKey, sheetNumber);
+            ShopDrawingConfigStorage.Save(_userPrefs);
+        }
+
         private void OnActiveSheetResolved(long sheetId, string sheetNumber)
         {
             Dispatcher.BeginInvoke(new Action(() =>
             {
+                SaveRememberedTemplateSheet(sheetNumber);
                 TxtTemplateSearch.Text = string.Empty;
                 ApplyTemplateSearchFilter(keepSheetId: sheetId, activeSheetId: sheetId, triggerAnalyze: true);
-                LblStatus.Text = $"Đã chọn Sheet mẫu đang mở: {sheetNumber}.";
+                LblStatus.Text = $"Đã chọn & ghi nhớ Sheet mẫu đang mở: {sheetNumber}.";
             }));
         }
 
@@ -425,7 +674,10 @@ namespace HT.PrecastModel.UI.ShopDrawing
         {
             if (_isLoading) return;
             if (CboTemplateSheet.SelectedItem is SheetPickItem pick)
+            {
+                SaveRememberedTemplateSheet(pick.SheetNumber);
                 RequestAnalyzeTemplate(pick.SheetId);
+            }
         }
 
         private void TxtTemplateSearch_TextChanged(object sender, TextChangedEventArgs e)
@@ -458,7 +710,20 @@ namespace HT.PrecastModel.UI.ShopDrawing
         private void PreviewFilter_Changed(object sender, RoutedEventArgs e) => RefreshPreview();
         private void TxtAsmSearch_TextChanged(object sender, TextChangedEventArgs e) { if (!_isLoading) ApplyAssemblyFilter(); }
         private void CboAsmFilter_SelectionChanged(object sender, SelectionChangedEventArgs e) { if (!_isLoading) ApplyAssemblyFilter(); }
-        private void AsmCheckBox_Click(object sender, RoutedEventArgs e) => UpdateSelectedCountLabel();
+
+        private void AsmCheckBox_Click(object sender, RoutedEventArgs e)
+        {
+            UpdateSelectedCountLabel();
+            if (sender is CheckBox cb && cb.DataContext is AssemblyTargetItem item)
+                RequestPreviewAssembly(item.AssemblyId);
+        }
+
+        private void LstAssemblies_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_isLoading) return;
+            if (LstAssemblies.SelectedItem is AssemblyTargetItem item)
+                RequestPreviewAssembly(item.AssemblyId);
+        }
 
         private void BtnSelectAllAsm_Click(object sender, RoutedEventArgs e)
         {
@@ -501,6 +766,7 @@ namespace HT.PrecastModel.UI.ShopDrawing
                 LblStatus.Text = "Vui lòng chọn Sheet mẫu hợp lệ.";
                 return;
             }
+            SaveRememberedTemplateSheet(_currentSnapshot.SheetNumber);
 
             var targetIds = _allAssemblies.Where(a => a.IsChecked).Select(a => a.AssemblyId).ToList();
             if (targetIds.Count == 0)
@@ -550,6 +816,16 @@ namespace HT.PrecastModel.UI.ShopDrawing
                 FlipViewDirection = ChkTab3FlipViewDir.IsChecked == true
             };
             opts.TargetAssemblyIds.AddRange(targetIds);
+
+            // Attach per-assembly Section & A3 overrides for Tab 1 (Gói A) & Tab 2 (Gói B — Sheet + Auto Dim)!
+            if (opts.Mode == ShopDrawingTabMode.LayoutOnly || opts.Mode == ShopDrawingTabMode.SheetAndAutoDim)
+            {
+                foreach (long tid in targetIds)
+                {
+                    if (_assemblyOverrides.TryGetValue(tid, out var ov) && ov != null && ov.HasAnyOverride)
+                        opts.AssemblyOverrides[tid] = ov.CloneForAssembly(tid);
+                }
+            }
 
             SetBusy(true, $"Đang chạy cho {targetIds.Count} Assembly ({opts.Mode})...");
             _handler.PendingRunOptions = opts;

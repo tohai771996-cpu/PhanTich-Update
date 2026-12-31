@@ -273,8 +273,8 @@ namespace HT.PrecastModel.Revit.AutoDim
             BoundingBoxXYZ bb = wall.get_BoundingBox(view);
             XYZ wMid = bb != null ? (bb.Min + bb.Max) * 0.5 : XYZ.Zero;
 
-            var vertEdges = new List<(Reference edgeRef, double hPos, XYZ midPt)>();
-            var horizEdges = new List<(Reference edgeRef, double vPos, XYZ midPt)>();
+            var vertEdges = new List<(Reference edgeRef, double hPos, double dotFront, XYZ midPt)>();
+            var horizEdges = new List<(Reference edgeRef, double vPos, double dotFront, XYZ midPt)>();
 
             foreach (GeometryObject obj in geom)
             {
@@ -291,14 +291,12 @@ namespace HT.PrecastModel.Revit.AutoDim
                         if (diff.GetLength() < 1e-6) continue;
                         XYZ vec = diff.Normalize();
                         XYZ midPt = (p0 + p1) * 0.5;
-
-                        if ((midPt - wMid).DotProduct(viewDir) < -0.01)
-                            continue;
+                        double dotFront = (midPt - wMid).DotProduct(viewDir);
 
                         if (Math.Abs(Math.Abs(vec.DotProduct(viewUp)) - 1.0) < 0.02)
-                            vertEdges.Add((e.Reference, midPt.DotProduct(viewRight), midPt));
+                            vertEdges.Add((e.Reference, midPt.DotProduct(viewRight), dotFront, midPt));
                         else if (Math.Abs(Math.Abs(vec.DotProduct(viewRight)) - 1.0) < 0.02)
-                            horizEdges.Add((e.Reference, midPt.DotProduct(viewUp), midPt));
+                            horizEdges.Add((e.Reference, midPt.DotProduct(viewUp), dotFront, midPt));
                     }
                 }
             }
@@ -306,8 +304,19 @@ namespace HT.PrecastModel.Revit.AutoDim
             if (vertEdges.Count == 0 || horizEdges.Count == 0)
                 return null;
 
-            vertEdges.Sort((a, b) => a.hPos.CompareTo(b.hPos));
-            horizEdges.Sort((a, b) => a.vPos.CompareTo(b.vPos));
+            // Sort by outer extreme coordinate first, using front-most face as tie-breaker (handles beveled walls like L2P024!)
+            vertEdges.Sort((a, b) =>
+            {
+                int cmp = Math.Round(a.hPos, 3).CompareTo(Math.Round(b.hPos, 3));
+                return cmp != 0 ? cmp : b.dotFront.CompareTo(a.dotFront);
+            });
+            horizEdges.Sort((a, b) =>
+            {
+                int cmp = Math.Round(a.vPos, 3).CompareTo(Math.Round(b.vPos, 3));
+                return cmp != 0 ? cmp : b.dotFront.CompareTo(a.dotFront);
+            });
+
+            var frontMost = vertEdges.OrderByDescending(e => e.dotFront).First();
 
             return new WallBoundaryEdges
             {
@@ -319,7 +328,7 @@ namespace HT.PrecastModel.Revit.AutoDim
                 TopRef = horizEdges[horizEdges.Count - 1].edgeRef,
                 MinV = horizEdges[0].vPos,
                 MaxV = horizEdges[horizEdges.Count - 1].vPos,
-                FrontPt = vertEdges[0].midPt
+                FrontPt = frontMost.midPt
             };
         }
 

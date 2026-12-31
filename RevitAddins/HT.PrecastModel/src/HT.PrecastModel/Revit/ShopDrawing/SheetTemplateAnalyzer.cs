@@ -509,6 +509,52 @@ namespace HT.PrecastModel.Revit.ShopDrawing
             // Sort viewports cleanly: PLAN, A, B, REO
             snap.Viewports.Sort((a, b) => a.Role.CompareTo(b.Role));
 
+            // Option 4A: measure Section A callout marker extra reach on PLAN so target Section A clears vertical dims
+            if (tmplWall != null)
+            {
+                TemplateViewportInfo planVp = snap.Viewports.FirstOrDefault(v => v.Role == ViewRoleKind.PlanAsCast);
+                View planView = planVp != null ? doc.GetElement(new ElementId(planVp.ViewId)) as View : null;
+                if (planView != null)
+                {
+                    Box2DFt planWall2D = ProjectWallOntoView(tmplWall, planView);
+                    XYZ pVr = planView.RightDirection;
+                    double defaultHeadOverhangFt = 0.0693 * Math.Max(1, planView.Scale); // ~845 mm at 1:40
+
+                    foreach (TemplateViewportInfo secVp in snap.Viewports.Where(v => v.Role == ViewRoleKind.SectionTopDownFull))
+                    {
+                        try
+                        {
+                            Element viewer = doc.GetElement(new ElementId(secVp.ViewId - 1));
+                            if (viewer?.Category == null || viewer.Category.Id.Value != (long)BuiltInCategory.OST_Viewers)
+                            {
+                                viewer = new FilteredElementCollector(doc)
+                                    .OfCategory(BuiltInCategory.OST_Viewers)
+                                    .WhereElementIsNotElementType()
+                                    .FirstOrDefault(e => string.Equals(e.Name, secVp.ViewName, StringComparison.Ordinal));
+                            }
+                            BoundingBoxXYZ vbb = viewer?.get_BoundingBox(planView);
+                            if (vbb != null)
+                            {
+                                XYZ[] vcs =
+                                {
+                                    new XYZ(vbb.Min.X, vbb.Min.Y, vbb.Min.Z), new XYZ(vbb.Max.X, vbb.Min.Y, vbb.Min.Z),
+                                    new XYZ(vbb.Min.X, vbb.Max.Y, vbb.Min.Z), new XYZ(vbb.Max.X, vbb.Max.Y, vbb.Min.Z),
+                                    new XYZ(vbb.Min.X, vbb.Min.Y, vbb.Max.Z), new XYZ(vbb.Max.X, vbb.Min.Y, vbb.Max.Z),
+                                    new XYZ(vbb.Min.X, vbb.Max.Y, vbb.Max.Z), new XYZ(vbb.Max.X, vbb.Max.Y, vbb.Max.Z)
+                                };
+                                double vMinU = vcs.Min(c => c.DotProduct(pVr));
+                                double vMaxU = vcs.Max(c => c.DotProduct(pVr));
+                                double viewerLeftFt = planWall2D.MinU - vMinU;
+                                double viewerRightFt = vMaxU - planWall2D.MaxU;
+                                secVp.CalloutExtraLeftFt = Math.Max(0.0, viewerLeftFt - secVp.CropMarginLeftFt - defaultHeadOverhangFt);
+                                secVp.CalloutExtraRightFt = Math.Max(0.0, viewerRightFt - secVp.CropMarginRightFt - defaultHeadOverhangFt);
+                            }
+                        }
+                        catch { }
+                    }
+                }
+            }
+
             // 4. Schedules on Sheet
             foreach (ScheduleSheetInstance ssi in new FilteredElementCollector(doc, sheet.Id)
                 .OfClass(typeof(ScheduleSheetInstance))
@@ -642,5 +688,234 @@ namespace HT.PrecastModel.Revit.ShopDrawing
 
         public static Vec3D ToVec3D(XYZ p) => new Vec3D(p.X, p.Y, p.Z);
         public static XYZ ToXYZ(Vec3D v) => new XYZ(v.X, v.Y, v.Z);
+
+        /// <summary>
+        /// Extracts lightweight, pure-C# elevation geometry of a target Assembly (projected onto its
+        /// 3D AS CAST wall frame) for Tab 1 interactive Live View so users can position Section A / B
+        /// directly over real wall bevels, openings, recesses, CP1 plates, tubes, and ferrules.
+        /// </summary>
+        public static AssemblyElevationPreviewData ExtractAssemblyPreviewData(
+            Document doc,
+            AssemblyInstance asm,
+            bool flipOrientation = false)
+        {
+            if (doc == null || asm == null || !asm.IsValidObject) return null;
+            Wall wall = FindMainWall(doc, asm);
+            WallFrame3D frame = ComputeWallFrame3D(doc, asm, wall, flipOrientation);
+            if (wall == null || frame == null || frame.LengthFt < 0.1 || frame.HeightFt < 0.1)
+                return null;
+
+            XYZ wx = ToXYZ(frame.Wx);
+            XYZ wy = ToXYZ(frame.Wy);
+            XYZ wz = ToXYZ(frame.Wz);
+
+            var data = new AssemblyElevationPreviewData
+            {
+                AssemblyId = asm.Id.Value,
+                AssemblyName = asm.AssemblyTypeName ?? asm.Name ?? $"ASM_{asm.Id.Value}",
+                LengthFt = frame.LengthFt,
+                HeightFt = frame.HeightFt,
+                ThicknessFt = frame.ThicknessFt,
+                FrontFaceMinU = 0.0,
+                FrontFaceMaxU = frame.LengthFt
+            };
+
+            // 1. Inspect wall solid for front-face bevel line, inner openings, and horizontal recess bands
+            try
+            {
+                GeometryElement geom = wall.get_Geometry(new Options { ComputeReferences = false, IncludeNonVisibleObjects = false });
+                if (geom != null)
+                {
+                    PlanarFace largestFront = null;
+                    double maxFrontArea = 0.0;
+                    var horizFaceVs = new List<(double v, double minU, double maxU)>();
+
+                    foreach (GeometryObject obj in geom)
+                    {
+                        if (!(obj is Solid s) || s.Faces.Size == 0) continue;
+                        foreach (Face f in s.Faces)
+                        {
+                            if (!(f is PlanarFace pf)) continue;
+                            double nDotY = pf.FaceNormal.DotProduct(wy);
+                            if (nDotY > 0.85 && pf.Area > maxFrontArea)
+                            {
+                                maxFrontArea = pf.Area;
+                                largestFront = pf;
+                            }
+                            else if (Math.Abs(pf.FaceNormal.DotProduct(wz)) > 0.95)
+                            {
+                                double vRel = pf.Origin.DotProduct(wz) - frame.MinWz;
+                                if (vRel > 0.15 && vRel < frame.HeightFt - 0.15)
+                                {
+                                    var pts = new List<XYZ>();
+                                    foreach (EdgeArray ea in pf.EdgeLoops)
+                                        foreach (Edge e in ea)
+                                        {
+                                            Curve c = e.AsCurve();
+                                            if (c != null) { pts.Add(c.GetEndPoint(0)); pts.Add(c.GetEndPoint(1)); }
+                                        }
+                                    if (pts.Count >= 2)
+                                    {
+                                        double u0 = pts.Min(p => p.DotProduct(wx)) - frame.MinWx;
+                                        double u1 = pts.Max(p => p.DotProduct(wx)) - frame.MinWx;
+                                        if (u1 - u0 > 0.35 * frame.LengthFt)
+                                            horizFaceVs.Add((vRel, Math.Max(0.0, u0), Math.Min(frame.LengthFt, u1)));
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (largestFront != null && largestFront.EdgeLoops.Size > 0)
+                    {
+                        var loops = new List<(double minU, double maxU, double minV, double maxV)>();
+                        for (int i = 0; i < largestFront.EdgeLoops.Size; i++)
+                        {
+                            EdgeArray ea = largestFront.EdgeLoops.get_Item(i);
+                            double u0 = double.MaxValue, u1 = double.MinValue;
+                            double v0 = double.MaxValue, v1 = double.MinValue;
+                            foreach (Edge e in ea)
+                            {
+                                Curve c = e.AsCurve();
+                                if (c == null) continue;
+                                foreach (XYZ p in c.Tessellate())
+                                {
+                                    double u = p.DotProduct(wx) - frame.MinWx;
+                                    double v = p.DotProduct(wz) - frame.MinWz;
+                                    if (u < u0) u0 = u; if (u > u1) u1 = u;
+                                    if (v < v0) v0 = v; if (v > v1) v1 = v;
+                                }
+                            }
+                            if (u1 > u0 && v1 > v0) loops.Add((u0, u1, v0, v1));
+                        }
+
+                        if (loops.Count > 0)
+                        {
+                            data.FrontFaceMinU = Math.Max(0.0, loops.Min(l => l.minU));
+                            data.FrontFaceMaxU = Math.Min(frame.LengthFt, loops.Max(l => l.maxU));
+
+                            for (int i = 0; i < loops.Count; i++)
+                            {
+                                var li = loops[i];
+                                bool isInner = false;
+                                for (int j = 0; j < loops.Count; j++)
+                                {
+                                    if (i == j) continue;
+                                    var lj = loops[j];
+                                    if (li.minU > lj.minU + 0.02 && li.maxU < lj.maxU - 0.02 &&
+                                        li.minV > lj.minV + 0.02 && li.maxV < lj.maxV - 0.02)
+                                    {
+                                        isInner = true;
+                                        break;
+                                    }
+                                }
+                                if (isInner && Math.Min(li.maxU - li.minU, li.maxV - li.minV) > 0.40) // > 120 mm
+                                {
+                                    data.Openings.Add(new Box2DFt
+                                    {
+                                        MinU = li.minU, MaxU = li.maxU, MinV = li.minV, MaxV = li.maxV
+                                    });
+                                }
+                            }
+                        }
+                    }
+
+                    // Pair horizontal recess top/bottom faces
+                    var distinctVs = new List<(double v, double minU, double maxU)>();
+                    foreach (var hf in horizFaceVs.OrderBy(x => x.v))
+                    {
+                        if (distinctVs.Count == 0 || Math.Abs(hf.v - distinctVs[distinctVs.Count - 1].v) > 0.08)
+                            distinctVs.Add(hf);
+                    }
+                    for (int i = 0; i + 1 < distinctVs.Count; i++)
+                    {
+                        double dv = distinctVs[i + 1].v - distinctVs[i].v;
+                        if (dv >= 0.25 && dv <= 1.2) // ~75mm..365mm recess band
+                        {
+                            data.Recesses.Add(new Box2DFt
+                            {
+                                MinU = Math.Min(distinctVs[i].minU, distinctVs[i + 1].minU),
+                                MaxU = Math.Max(distinctVs[i].maxU, distinctVs[i + 1].maxU),
+                                MinV = distinctVs[i].v,
+                                MaxV = distinctVs[i + 1].v
+                            });
+                            i++;
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            // 2. Collect assembly FamilyInstance accessories projected onto (Wx, Wz)
+            foreach (ElementId mid in asm.GetMemberIds())
+            {
+                if (!(doc.GetElement(mid) is FamilyInstance fi)) continue;
+                string fam = fi.Symbol?.FamilyName ?? string.Empty;
+                string typ = AutoDimReferenceResolver.GetSymbolName(fi.Symbol);
+                string low = $"{fam} {typ} {fi.Name ?? string.Empty}".ToLowerInvariant();
+
+                // GEMINI.md Lesson 11: exclude void cutouts except void tubes
+                if (low.Contains("void") && !low.Contains("tube"))
+                    continue;
+
+                PreviewAccessoryKind kind = PreviewAccessoryKind.Other;
+                if (low.Contains("cast in plate") || low.Contains("cp1") || low.Contains("cip"))
+                    kind = PreviewAccessoryKind.CastInPlate;
+                else if (low.Contains("grout tube"))
+                    kind = PreviewAccessoryKind.GroutTube;
+                else if (low.Contains("void tube"))
+                    kind = PreviewAccessoryKind.VoidTube;
+                else if (low.Contains("bracing") || low.Contains("prop") || low.Contains("strongback"))
+                    kind = PreviewAccessoryKind.Bracing;
+                else if (low.Contains("ferrule"))
+                    kind = PreviewAccessoryKind.Ferrule;
+                else if (low.Contains("lifter"))
+                    kind = PreviewAccessoryKind.Lifter;
+
+                BoundingBoxXYZ bb = fi.get_BoundingBox(null);
+                double u0, u1, v0, v1;
+                if (bb != null)
+                {
+                    XYZ[] cs =
+                    {
+                        new XYZ(bb.Min.X, bb.Min.Y, bb.Min.Z), new XYZ(bb.Max.X, bb.Min.Y, bb.Min.Z),
+                        new XYZ(bb.Min.X, bb.Max.Y, bb.Min.Z), new XYZ(bb.Max.X, bb.Max.Y, bb.Min.Z),
+                        new XYZ(bb.Min.X, bb.Min.Y, bb.Max.Z), new XYZ(bb.Max.X, bb.Min.Y, bb.Max.Z),
+                        new XYZ(bb.Min.X, bb.Max.Y, bb.Max.Z), new XYZ(bb.Max.X, bb.Max.Y, bb.Max.Z)
+                    };
+                    u0 = cs.Min(c => c.DotProduct(wx)) - frame.MinWx;
+                    u1 = cs.Max(c => c.DotProduct(wx)) - frame.MinWx;
+                    v0 = cs.Min(c => c.DotProduct(wz)) - frame.MinWz;
+                    v1 = cs.Max(c => c.DotProduct(wz)) - frame.MinWz;
+                }
+                else if (fi.Location is LocationPoint lp && lp.Point != null)
+                {
+                    double uc = lp.Point.DotProduct(wx) - frame.MinWx;
+                    double vc = lp.Point.DotProduct(wz) - frame.MinWz;
+                    u0 = uc - 0.15; u1 = uc + 0.15; v0 = vc - 0.15; v1 = vc + 0.15;
+                }
+                else continue;
+
+                // Keep braces/props as compact point marker so prop diagonal bars don't stretch the preview box
+                if (kind == PreviewAccessoryKind.Bracing && fi.Location is LocationPoint lpb && lpb.Point != null)
+                {
+                    double uc = lpb.Point.DotProduct(wx) - frame.MinWx;
+                    double vc = lpb.Point.DotProduct(wz) - frame.MinWz;
+                    u0 = uc - 0.18; u1 = uc + 0.18; v0 = vc - 0.18; v1 = vc + 0.18;
+                }
+
+                data.Accessories.Add(new PreviewAccessoryItem
+                {
+                    Kind = kind,
+                    MinU = Math.Max(-0.3, u0),
+                    MaxU = Math.Min(frame.LengthFt + 0.3, u1),
+                    MinV = Math.Max(-0.3, v0),
+                    MaxV = Math.Min(frame.HeightFt + 0.3, v1),
+                    Label = fam
+                });
+            }
+
+            return data;
+        }
     }
 }

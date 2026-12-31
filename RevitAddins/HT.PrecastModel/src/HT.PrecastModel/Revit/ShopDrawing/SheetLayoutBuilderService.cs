@@ -146,15 +146,31 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                 .Where(vp => vp != null)
                 .ToList();
 
+            // Tab 1 (LayoutOnly) & Tab 2 (SheetAndAutoDim) per-assembly interactive Section & A3 Sheet overrides
+            AssemblyLayoutOverride asmOv = null;
+            if ((opts.Mode == ShopDrawingTabMode.LayoutOnly || opts.Mode == ShopDrawingTabMode.SheetAndAutoDim) &&
+                opts.AssemblyOverrides != null &&
+                opts.AssemblyOverrides.TryGetValue(targetAsm.Id.Value, out AssemblyLayoutOverride foundOv) &&
+                foundOv != null && foundOv.HasAnyOverride)
+            {
+                asmOv = foundOv;
+            }
+
             // 3. Create or Match Assembly Detail Views
             if (opts.IncludeViews)
             {
-                foreach (TemplateViewportInfo tvp in tmpl.Viewports)
+                foreach (TemplateViewportInfo rawTvp in tmpl.Viewports)
                 {
                     if (opts.SelectedTemplateViewIds != null &&
                         opts.SelectedTemplateViewIds.Count > 0 &&
-                        !opts.SelectedTemplateViewIds.Contains(tvp.ViewId))
+                        !opts.SelectedTemplateViewIds.Contains(rawTvp.ViewId))
                         continue;
+
+                    SectionPlacementOverride secOv = null;
+                    ViewportSheetOverride vpOv = null;
+                    asmOv?.SectionOverrides.TryGetValue(rawTvp.ViewId, out secOv);
+                    asmOv?.ViewportOverrides.TryGetValue(rawTvp.ViewId, out vpOv);
+                    TemplateViewportInfo tvp = ShopDrawingMath.ApplyViewportOverrides(rawTvp, secOv, vpOv);
 
                     View srcView = doc.GetElement(new ElementId(tvp.ViewId)) as View;
                     string desiredName = ShopDrawingMath.BuildTargetViewName(tvp.ViewName, tmpl.AssemblyName, asmName);
@@ -170,7 +186,7 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                             matchedView = doc.GetElement(matchedVp.ViewId) as View;
                             if (matchedView != null)
                             {
-                                if (opts.FlipViewDirection && matchedView is ViewSection matchedSec)
+                                if ((opts.FlipViewDirection || secOv != null) && matchedView is ViewSection matchedSec)
                                 {
                                     var (rd, ud, vd) = ShopDrawingMath.SynthesizeViewBasis(
                                         tvp.LocalRight, tvp.LocalUp, tvp.LocalViewDir, targetFrame);
@@ -229,12 +245,16 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                     .Where(s => !s.IsTitleblockRevisionSchedule)
                     .ToList();
 
-                foreach (TemplateScheduleInfo ts in tmpl.Schedules)
+                foreach (TemplateScheduleInfo rawTs in tmpl.Schedules)
                 {
                     if (opts.SelectedTemplateScheduleIds != null &&
                         opts.SelectedTemplateScheduleIds.Count > 0 &&
-                        !opts.SelectedTemplateScheduleIds.Contains(ts.ScheduleViewId))
+                        !opts.SelectedTemplateScheduleIds.Contains(rawTs.ScheduleViewId))
                         continue;
+
+                    ScheduleSheetOverride scOv = null;
+                    asmOv?.ScheduleOverrides.TryGetValue(rawTs.ScheduleViewId, out scOv);
+                    TemplateScheduleInfo ts = ShopDrawingMath.ApplyScheduleOverride(rawTs, scOv);
 
                     // Check if matching schedule already exists on sheet in FillMissingOnly mode
                     ScheduleSheetInstance existingSsi = null;
@@ -359,7 +379,14 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                         }
                         else
                         {
-                            vp.SetBoxCenter(new XYZ(tvp.BoxCenterX, tvp.BoxCenterY, 0.0));
+                            double shiftX = 0.0;
+                            if (tvp.Role == ViewRoleKind.SectionTopDownFull)
+                            {
+                                double dL = ShopDrawingMath.ComputeAdjustedSectionCropMarginFt(tvp.CropMarginLeftFt, tvp.CalloutExtraLeftFt, 4.6) - tvp.CropMarginLeftFt;
+                                double dR = ShopDrawingMath.ComputeAdjustedSectionCropMarginFt(tvp.CropMarginRightFt, tvp.CalloutExtraRightFt, 3.5) - tvp.CropMarginRightFt;
+                                shiftX = 0.5 * (dR - dL) / Math.Max(1, tvp.Scale);
+                            }
+                            vp.SetBoxCenter(new XYZ(tvp.BoxCenterX + shiftX, tvp.BoxCenterY, 0.0));
                         }
                     }
                     catch { }

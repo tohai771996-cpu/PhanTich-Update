@@ -33,3 +33,9 @@ graphify-out/
 Thumbs.db
 .DS_Store
 desktop.ini
+
+# License private keys, issued logs & local license files (NEVER commit!)
+*_PrivateKey.xml
+*.lic
+issued_keys.csv
+.ht_license_keys/

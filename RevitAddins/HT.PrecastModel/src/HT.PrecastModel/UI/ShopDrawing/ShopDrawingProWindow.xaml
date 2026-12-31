@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:HT.PrecastModel.UI.ShopDrawing"
         Title="Shop Drawing Pro — 3-Tab Sheet / Auto Dim / Full Clone (HT Tool C#)"
-        Width="1120" Height="740" MinWidth="960" MinHeight="640"
+        Width="1160" Height="805" MinWidth="1000" MinHeight="700"
         WindowStartupLocation="CenterScreen"
         Background="#F8FAFC"
         FontFamily="Segoe UI">
@@ -128,7 +128,8 @@
                     </StackPanel>
 
                     <ListBox x:Name="LstAssemblies" Grid.Row="3" BorderBrush="#E2E8F0" BorderThickness="1"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             SelectionChanged="LstAssemblies_SelectionChanged">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <Grid Margin="2,2">
@@ -160,10 +161,10 @@
             </Border>
         </Grid>
 
-        <!-- RIGHT COLUMN: A3 PREVIEW + 3 DISTINCT TABS + RUN FOOTER -->
+        <!-- RIGHT COLUMN: A3 / ELEVATION LIVE PREVIEW + 3 DISTINCT TABS + RUN FOOTER -->
         <Grid Grid.Column="2">
             <Grid.RowDefinitions>
-                <RowDefinition Height="260" />
+                <RowDefinition Height="350" />
                 <RowDefinition Height="10" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
@@ -294,31 +295,100 @@
                     </ScrollViewer>
                 </TabItem>
 
-                <!-- TAB 3: GÓI C — FULL CLONE 3.0 -->
-                <TabItem Header="  3. Full Clone 3.0 (Gói C)  " FontWeight="SemiBold" FontSize="12">
+                <!-- TAB 3: GÓI C — FULL CLONE 3.0 (RSA-2048 LICENSED) -->
+                <TabItem x:Name="TabItemFullClone" Header="  🔒 3. Full Clone 3.0 (Gói C)  " FontWeight="SemiBold" FontSize="12">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12">
-                        <StackPanel>
-                            <Border Background="#FAF5FF" BorderBrush="#E9D5FF" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,10">
-                                <TextBlock TextWrapping="Wrap" FontSize="11.3" Foreground="#581C87"
-                                           Text="Tạo trọn bộ Sheet + Views + Schedules + Legends (Tab 1), sau đó nhân bản 100% chi tiết 2D, 2D Detail Group, trọng tâm G, Tags, Spot Elevations và Dimensions từ từng View của Sheet mẫu sang các View tương ứng (PLAN→PLAN, A→A, B→B, REO→REO)." />
+                        <Grid>
+                            <!-- LOCKED STATE PANEL -->
+                            <Border x:Name="PnlTab3Locked" Background="#FAF5FF" BorderBrush="#C4B5FD" BorderThickness="1.2"
+                                    CornerRadius="8" Padding="16,14" Visibility="Visible">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                        <TextBlock Text="🔒" FontSize="16" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="GÓI C — FULL CLONE 3.0 (YÊU CẦU LICENSE)"
+                                                   FontSize="13" FontWeight="Bold" Foreground="#581C87" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <TextBlock TextWrapping="Wrap" FontSize="11.3" Foreground="#4C1D95" Margin="0,0,0,12"
+                                               Text="Tính năng nhân bản trọn gói 2D / Group / Tags / Spot / Dimensions (Gói C) được bảo vệ bằng khóa chữ ký số RSA-2048 theo từng máy. Hãy gửi Mã Máy bên dưới cho quản trị viên để nhận License Key kích hoạt (Gói A và Gói B vẫn sử dụng bình thường)." />
+
+                                    <TextBlock Text="MÃ MÁY CỦA BẠN (MACHINE ID):" FontSize="10.5" FontWeight="Bold" Foreground="#6B21A8" Margin="0,0,0,4" />
+                                    <Grid Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="8" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Name="TxtMachineId" Grid.Column="0" Height="30" IsReadOnly="True"
+                                                 FontFamily="Consolas" FontSize="13" FontWeight="Bold" Foreground="#0F172A"
+                                                 Background="White" BorderBrush="#C4B5FD" VerticalContentAlignment="Center" Padding="8,0" />
+                                        <Button x:Name="BtnCopyMachineId" Grid.Column="2" Content="Copy Mã Máy"
+                                                Height="30" Padding="12,0" FontSize="11.2" FontWeight="SemiBold"
+                                                Background="#EDE9FE" Foreground="#5B21B6" BorderBrush="#C4B5FD" Cursor="Hand"
+                                                Click="BtnCopyMachineId_Click" />
+                                    </Grid>
+
+                                    <TextBlock Text="DÁN LICENSE KEY (HTPRO1....):" FontSize="10.5" FontWeight="Bold" Foreground="#6B21A8" Margin="0,0,0,4" />
+                                    <TextBox x:Name="TxtLicenseKeyInput" Height="64" FontFamily="Consolas" FontSize="10.5"
+                                             TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                                             Background="White" BorderBrush="#A78BFA" Padding="8,6" Margin="0,0,0,8" />
+
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button x:Name="BtnActivateLicense" Grid.Column="0" Content="Kích hoạt Gói C"
+                                                Height="32" Padding="18,0" FontSize="12" FontWeight="Bold"
+                                                Background="#7C3AED" Foreground="White" BorderThickness="0" Cursor="Hand"
+                                                Click="BtnActivateLicense_Click" />
+                                        <TextBlock x:Name="LblLicenseFeedback" Grid.Column="2" Text=""
+                                                   FontSize="11" FontWeight="SemiBold" Foreground="#B91C1C"
+                                                   TextWrapping="Wrap" VerticalAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
                             </Border>
 
-                            <CheckBox x:Name="ChkTab3Clone2D" Content="Nhân bản chi tiết 2D &amp; bảo toàn 2D Detail Group (9-Zone + v_step_anchors + Trọng tâm G)"
-                                      IsChecked="True" FontSize="11.5" Margin="0,3" />
-                            <CheckBox x:Name="ChkTab3CloneDims" Content="Tái tạo toàn bộ Dimensions (H/V/Chéo 3D/Góc vát/DetailCurve/Text &amp; Offset/N@S=L)"
-                                      IsChecked="True" FontSize="11.5" Margin="0,3" />
-                            <CheckBox x:Name="ChkTab3CloneSpots" Content="Tái tạo Spot Elevations (T.O.P / B.O.P / Vai bậc + Prefix/Suffix)"
-                                      IsChecked="True" FontSize="11.5" Margin="0,3" />
-                            <CheckBox x:Name="ChkTab3CloneTags" Content="Tái tạo Independent Tags (giữ vùng lề ngoài biên + LeaderElbow)"
-                                      IsChecked="True" FontSize="11.5" Margin="0,3" />
-                            <CheckBox x:Name="ChkTab3ResyncVps" Content="Tự động căn lại Viewport (Top-anchored PLAN) &amp; View Title sau khi Clone 2D"
-                                      IsChecked="True" FontSize="11.5" FontWeight="SemiBold" Foreground="#0284C7" Margin="0,6,0,3" />
-                            <Separator Margin="0,6,0,6" />
-                            <CheckBox x:Name="ChkTab3CleanExisting" Content="Xóa Dim, Spot, Tag &amp; 2D cũ trên View đích trước khi tái tạo (Smart Rollback an toàn)"
-                                      IsChecked="False" FontSize="11.5" FontWeight="SemiBold" Foreground="#DC2626" Margin="0,3" />
-                            <CheckBox x:Name="ChkTab3FlipViewDir" Content="Đảo ngược hướng nhìn View đích 180° (Flip View Direction)"
-                                      IsChecked="False" FontSize="11.5" FontWeight="SemiBold" Foreground="#B45309" Margin="0,3" />
-                        </StackPanel>
+                            <!-- UNLOCKED STATE PANEL -->
+                            <StackPanel x:Name="PnlTab3Unlocked" Visibility="Collapsed">
+                                <Border Background="#ECFDF5" BorderBrush="#6EE7B7" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,0,0,8">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="LblLicenseBanner" Grid.Column="0"
+                                                   Text="✓ Bản quyền hợp lệ" FontSize="11" FontWeight="SemiBold"
+                                                   Foreground="#065F46" VerticalAlignment="Center" />
+                                        <Button x:Name="BtnDeactivateLicense" Grid.Column="1" Content="Đổi / Xóa Key"
+                                                Height="22" Padding="8,0" FontSize="10.2" FontWeight="SemiBold"
+                                                Background="White" Foreground="#475569" BorderBrush="#CBD5E1" Cursor="Hand"
+                                                Click="BtnDeactivateLicense_Click" />
+                                    </Grid>
+                                </Border>
+
+                                <Border Background="#FAF5FF" BorderBrush="#E9D5FF" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,8">
+                                    <TextBlock TextWrapping="Wrap" FontSize="11.2" Foreground="#581C87"
+                                               Text="Tạo trọn bộ Sheet + Views + Schedules + Legends (Tab 1), sau đó nhân bản 100% chi tiết 2D, 2D Detail Group, trọng tâm G, Tags, Spot Elevations và Dimensions từ từng View của Sheet mẫu sang các View tương ứng (PLAN→PLAN, A→A, B→B, REO→REO)." />
+                                </Border>
+
+                                <CheckBox x:Name="ChkTab3Clone2D" Content="Nhân bản chi tiết 2D &amp; bảo toàn 2D Detail Group (9-Zone + v_step_anchors + Trọng tâm G)"
+                                          IsChecked="True" FontSize="11.5" Margin="0,3" />
+                                <CheckBox x:Name="ChkTab3CloneDims" Content="Tái tạo toàn bộ Dimensions (H/V/Chéo 3D/Góc vát/DetailCurve/Text &amp; Offset/N@S=L)"
+                                          IsChecked="True" FontSize="11.5" Margin="0,3" />
+                                <CheckBox x:Name="ChkTab3CloneSpots" Content="Tái tạo Spot Elevations (T.O.P / B.O.P / Vai bậc + Prefix/Suffix)"
+                                          IsChecked="True" FontSize="11.5" Margin="0,3" />
+                                <CheckBox x:Name="ChkTab3CloneTags" Content="Tái tạo Independent Tags (giữ vùng lề ngoài biên + LeaderElbow)"
+                                          IsChecked="True" FontSize="11.5" Margin="0,3" />
+                                <CheckBox x:Name="ChkTab3ResyncVps" Content="Tự động căn lại Viewport (Top-anchored PLAN) &amp; View Title sau khi Clone 2D"
+                                          IsChecked="True" FontSize="11.5" FontWeight="SemiBold" Foreground="#0284C7" Margin="0,6,0,3" />
+                                <Separator Margin="0,6,0,6" />
+                                <CheckBox x:Name="ChkTab3CleanExisting" Content="Xóa Dim, Spot, Tag &amp; 2D cũ trên View đích trước khi tái tạo (Smart Rollback an toàn)"
+                                          IsChecked="False" FontSize="11.5" FontWeight="SemiBold" Foreground="#DC2626" Margin="0,3" />
+                                <CheckBox x:Name="ChkTab3FlipViewDir" Content="Đảo ngược hướng nhìn View đích 180° (Flip View Direction)"
+                                          IsChecked="False" FontSize="11.5" FontWeight="SemiBold" Foreground="#B45309" Margin="0,3" />
+                            </StackPanel>
+                        </Grid>
                     </ScrollViewer>
                 </TabItem>
             </TabControl>

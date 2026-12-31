@@ -34,12 +34,15 @@
       <Private>false</Private>
     </Reference>
     <Reference Include="System.Runtime.Serialization" Condition="'$(TargetFramework)' == 'net48'" />
+    <Reference Include="Microsoft.CSharp" Condition="'$(TargetFramework)' == 'net48'" />
   </ItemGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="Resources\icon.png" />
     <EmbeddedResource Include="Resources\auto_dim_icon.png" />
     <EmbeddedResource Include="Resources\shop_drawing_icon.png" />
+    <EmbeddedResource Include="Resources\assembly_manager_icon.png" />
+    <EmbeddedResource Include="Resources\copy_components_icon.png" />
     <EmbeddedResource Include="Resources\reload_icon.png" />
     <EmbeddedResource Include="Resources\config.default.json" />
   </ItemGroup>

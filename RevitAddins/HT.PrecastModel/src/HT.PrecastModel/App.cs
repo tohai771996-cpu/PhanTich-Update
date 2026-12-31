@@ -16,6 +16,7 @@ namespace HT.PrecastModel
         private const string PrecastPanelName = "Precast Model";
         private const string DimPanelName = "Precast Dim";
         private const string SheetPanelName = "Precast Sheet";
+        private const string AssemblyPanelName = "Assembly";
 
         public Result OnStartup(UIControlledApplication application)
         {
@@ -103,6 +104,18 @@ namespace HT.PrecastModel
             AttachIcon(precastData, "icon.png");
             EnsureButton(precastPanel, precastData, "Precast Model");
 
+            var copyCompData = new PushButtonData(
+                "HT_CopyAssemblyComponents_Cmd",
+                "Copy Assembly\nComponents",
+                assemblyPath,
+                typeof(CopyAssemblyComponentsCommand).FullName)
+            {
+                ToolTip = "Sao chép thông minh các cấu kiện 3D (Bản mã, Lifter, Ferrule, Tube, Bracing...) từ một Precast Assembly/Tường nguồn sang nhiều Assembly/Tường đích theo hệ trục 3D tự động (C# Native Modeless)",
+                LongDescription = "Hỗ trợ Tường thẳng & Tường cong (Arc), ánh xạ 3 chế độ (Smart 9-Zone / Center / Origin), đảo mặt 180°, động cơ đặt 4 tầng (CylFace / PlanarFace / EphemeralRefPlane / CopyTransform) và bảo vệ tên AssemblyType."
+            };
+            AttachIcon(copyCompData, "copy_components_icon.png");
+            EnsureButton(precastPanel, copyCompData, "Copy Assembly Components");
+
             var reloadData = new PushButtonData(
                 "HT_PrecastModel_Reload",
                 "Reload\nC#",
@@ -142,6 +155,20 @@ namespace HT.PrecastModel
             };
             AttachIcon(shopDrawingData, "shop_drawing_icon.png");
             EnsureButton(sheetPanel, shopDrawingData, "Shop Drawing Pro");
+
+            // 4. Assembly Panel (Assembly Manager — 3-Tab Modeless Dashboard)
+            RibbonPanel assemblyPanel = GetOrCreatePanel(AssemblyPanelName);
+            var asmManagerData = new PushButtonData(
+                "HT_AssemblyManager_Cmd",
+                "Assembly\nManager",
+                assemblyPath,
+                typeof(AssemblyManagerCommand).FullName)
+            {
+                ToolTip = "Bảng điều khiển quản lý toàn bộ Precast Assemblies, Kiểm soát Revision Clouds & Sổ Bản Vẽ Drawing Register (C# Native Modeless)",
+                LongDescription = "3-Tab Modeless Dashboard: Quản lý tiến độ/giai đoạn (IFC, IFA, PREP), đổi tên hàng loạt 2 pha, kiểm soát Revision Cloud (Theo Sheet & Từng Cloud), và xuất Sổ Bản Vẽ Drawing Issue Register (.xlsx / .csv)."
+            };
+            AttachIcon(asmManagerData, "assembly_manager_icon.png");
+            EnsureButton(assemblyPanel, asmManagerData, "Assembly Manager");
 
             return addedNames;
         }

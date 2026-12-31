@@ -5,25 +5,184 @@
              SizeChanged="OnSizeChanged">
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="28" />
+            <RowDefinition Height="34" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
+        <!-- STUDIO HEADER BAR -->
         <Border Grid.Row="0" Background="#0F172A" Padding="10,0">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock x:Name="LblHeader" Text="A3 SHEET BLUEPRINT PREVIEW"
-                           Foreground="#E2E8F0" FontWeight="SemiBold" FontSize="11"
-                           VerticalAlignment="Center" />
-                <TextBlock x:Name="LblModeBadge" Grid.Column="1" Text="TAB 1: LAYOUT &amp; SHEET"
-                           Foreground="#38BDF8" FontWeight="Bold" FontSize="10.5"
-                           VerticalAlignment="Center" />
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse x:Name="DotStatus" Width="8" Height="8" Fill="#38BDF8" Margin="0,0,7,0" VerticalAlignment="Center" />
+                    <TextBlock x:Name="LblHeader" Text="LIVE PREVIEW"
+                               Foreground="#F1F5F9" FontWeight="SemiBold" FontSize="11.2"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <Border x:Name="BdgCustomState" Background="#1E3A5F" CornerRadius="9" Padding="7,1.5"
+                            Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
+                        <TextBlock x:Name="TxtCustomState" Text="Đã chỉnh" Foreground="#7DD3FC"
+                                   FontSize="9.5" FontWeight="Bold" />
+                    </Border>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <!-- Tab 1 Interactive Mode Segmented Switcher -->
+                    <StackPanel x:Name="PnlTab1Toolbar" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Background="#1E293B" BorderBrush="#334155" BorderThickness="1"
+                                CornerRadius="5" Padding="2" Margin="4,0,6,0">
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="BtnModeElevation" Content="Mặt đứng &amp; Section"
+                                        Height="20" Padding="8,0" FontSize="10.2" FontWeight="SemiBold"
+                                        Background="#0284C7" Foreground="White" BorderThickness="0" Cursor="Hand"
+                                        ToolTip="Xem hình thật tấm tường đích và kéo thả đường cắt Section A / B"
+                                        Click="BtnModeElevation_Click" />
+                                <Button x:Name="BtnModeSheet" Content="Bố cục A3"
+                                        Height="20" Padding="8,0" Margin="2,0,0,0" FontSize="10.2" FontWeight="SemiBold"
+                                        Background="Transparent" Foreground="#94A3B8" BorderThickness="0" Cursor="Hand"
+                                        ToolTip="Xem khổ giấy A3 và kéo thả khung Viewport / Schedule"
+                                        Click="BtnModeSheet_Click" />
+                            </StackPanel>
+                        </Border>
+
+                        <Button x:Name="BtnToggleTheme" Content="Blueprint"
+                                Height="22" Padding="7,0" Margin="0,0,4,0" FontSize="10" FontWeight="SemiBold"
+                                Background="#1E293B" Foreground="#CBD5E1" BorderBrush="#334155" BorderThickness="1" Cursor="Hand"
+                                ToolTip="Đổi nền CAD Sáng / Dark Blueprint"
+                                Click="BtnToggleTheme_Click" />
+                        <Button x:Name="BtnFitView" Content="Fit"
+                                Height="22" Padding="7,0" Margin="0,0,6,0" FontSize="10" FontWeight="SemiBold"
+                                Background="#1E293B" Foreground="#CBD5E1" BorderBrush="#334155" BorderThickness="1" Cursor="Hand"
+                                ToolTip="Thu phóng vừa khung (hoặc nhấp đúp chuột)"
+                                Click="BtnFitView_Click" />
+
+                        <Button x:Name="BtnApplyAll" Content="Áp dụng hết"
+                                Height="22" Padding="7,0" Margin="0,0,4,0" FontSize="10" FontWeight="SemiBold"
+                                Background="#047857" Foreground="#ECFDF5" BorderThickness="0" Cursor="Hand"
+                                ToolTip="Áp dụng cấu hình Section &amp; A3 này cho tất cả Assembly đang tick"
+                                Click="BtnApplyAll_Click" />
+                        <Button x:Name="BtnResetOverride" Content="Reset"
+                                Height="22" Padding="7,0" FontSize="10" FontWeight="SemiBold"
+                                Background="#991B1B" Foreground="#FEE2E2" BorderThickness="0" Cursor="Hand"
+                                ToolTip="Đặt lại vị trí Section &amp; A3 về mặc định theo Sheet mẫu"
+                                Click="BtnResetOverride_Click" />
+                    </StackPanel>
+
+                    <TextBlock x:Name="LblModeBadge" Text="TAB 2 / 3"
+                               Foreground="#38BDF8" FontWeight="Bold" FontSize="10.5"
+                               VerticalAlignment="Center" Margin="6,0,0,0" Visibility="Collapsed" />
+                </StackPanel>
             </Grid>
         </Border>
 
-        <Canvas x:Name="DrawCanvas" Grid.Row="1" ClipToBounds="True" Background="#E2E8F0" />
+        <!-- INTERACTIVE CAD STAGE -->
+        <Grid Grid.Row="1" ClipToBounds="True">
+            <Canvas x:Name="DrawCanvas" ClipToBounds="True" Background="#F1F5F9"
+                    MouseLeftButtonDown="DrawCanvas_MouseLeftButtonDown"
+                    MouseMove="DrawCanvas_MouseMove"
+                    MouseLeftButtonUp="DrawCanvas_MouseLeftButtonUp"
+                    MouseRightButtonDown="DrawCanvas_MouseRightButtonDown"
+                    MouseRightButtonUp="DrawCanvas_MouseRightButtonUp"
+                    MouseWheel="DrawCanvas_MouseWheel"
+                    MouseLeave="DrawCanvas_MouseLeave" />
+
+            <!-- Floating Vector Legend Pill (Elevation mode only) -->
+            <Border x:Name="BdgLegend" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                    Margin="8,0,0,7" Padding="8,3" CornerRadius="5"
+                    Background="#E6FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1"
+                    IsHitTestVisible="False">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Rectangle Width="9" Height="9" Fill="#F59E0B" Stroke="#B45309" StrokeThickness="1" Margin="0,0,4,0" />
+                    <TextBlock x:Name="LblLegCp1" Text="CP1" FontSize="9.5" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,9,0" />
+
+                    <Ellipse Width="7" Height="7" Fill="#DC2626" Stroke="#991B1B" StrokeThickness="0.8" Margin="0,0,4,0" />
+                    <TextBlock x:Name="LblLegFer" Text="Ferrule" FontSize="9.5" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,9,0" />
+
+                    <Rectangle Width="6" Height="9" Fill="#0284C7" RadiusX="1.5" RadiusY="1.5" Margin="0,0,4,0" />
+                    <TextBlock x:Name="LblLegLift" Text="Lifter" FontSize="9.5" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,9,0" />
+
+                    <Ellipse Width="8" Height="8" Fill="#7C3AED" Stroke="White" StrokeThickness="1" Margin="0,0,4,0" />
+                    <TextBlock x:Name="LblLegBrac" Text="Bracing" FontSize="9.5" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,9,0" />
+
+                    <Rectangle Width="7" Height="10" Fill="#3364748B" Stroke="#64748B" StrokeThickness="1" StrokeDashArray="2 1" Margin="0,0,4,0" />
+                    <TextBlock x:Name="LblLegTube" Text="Grout/Void" FontSize="9.5" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,9,0" />
+
+                    <Rectangle Width="10" Height="7" Fill="#4494A3B8" Stroke="#64748B" StrokeThickness="0.8" Margin="0,0,4,0" />
+                    <TextBlock x:Name="LblLegRec" Text="Recess/Vát" FontSize="9.5" FontWeight="SemiBold" Foreground="#334155" />
+                </StackPanel>
+            </Border>
+
+            <!-- Floating Zoom & Interaction Hint Pill -->
+            <Border x:Name="BdgHud" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                    Margin="0,0,8,7" Padding="7,2.5" CornerRadius="5"
+                    Background="#E6FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1"
+                    IsHitTestVisible="False">
+                <TextBlock x:Name="TxtHud" Text="100%  •  Kéo Section A/B  •  Cuộn Zoom"
+                           FontSize="9.3" Foreground="#475569" FontWeight="Medium" />
+            </Border>
+        </Grid>
+
+        <!-- PRECISION NUMERIC & SNAP FOOTER (TAB 1 ONLY) -->
+        <Border x:Name="SectionControlBar" Grid.Row="2" Background="#F8FAFC" BorderBrush="#CBD5E1"
+                BorderThickness="0,1,0,0" Padding="10,5">
+            <Grid>
+                <StackPanel x:Name="PnlElevControls" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="Mặt cắt:" FontSize="10.8" FontWeight="SemiBold" Foreground="#0F172A"
+                               VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <ComboBox x:Name="CboEditSection" Width="152" Height="24" FontSize="10.8"
+                              SelectionChanged="CboEditSection_SelectionChanged" Margin="0,0,12,0" />
+
+                    <TextBlock Text="Cao độ Z:" FontSize="10.8" Foreground="#475569" FontWeight="SemiBold"
+                               VerticalAlignment="Center" Margin="0,0,5,0" />
+                    <Border Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="4" Padding="2,0" Margin="0,0,12,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBox x:Name="TxtSectionZ" Width="54" Height="22" FontSize="11" FontWeight="SemiBold"
+                                     VerticalContentAlignment="Center" HorizontalContentAlignment="Right"
+                                     BorderThickness="0" Padding="3,0"
+                                     KeyDown="TxtSectionNumeric_KeyDown" LostFocus="TxtSectionNumeric_LostFocus" />
+                            <TextBlock Text="mm" FontSize="10" Foreground="#64748B" VerticalAlignment="Center" Margin="2,0,4,0" />
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel x:Name="PnlLocalCropControls" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Neo ngang:" FontSize="10.8" Foreground="#475569" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" Margin="0,0,5,0" />
+                        <Border Background="#FFF7ED" BorderBrush="#FDBA74" BorderThickness="1" CornerRadius="4" Padding="1" Margin="0,0,12,0">
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="BtnSnapLeft" Content="Trái" Height="20" Padding="8,0" FontSize="10.2" FontWeight="SemiBold"
+                                        Background="Transparent" Foreground="#C2410C" BorderThickness="0" Cursor="Hand"
+                                        Click="BtnSnapLeft_Click" />
+                                <Button x:Name="BtnSnapCenter" Content="Giữa" Height="20" Padding="8,0" FontSize="10.2" FontWeight="SemiBold"
+                                        Background="Transparent" Foreground="#C2410C" BorderThickness="0" Cursor="Hand"
+                                        Click="BtnSnapCenter_Click" />
+                                <Button x:Name="BtnSnapRight" Content="Phải" Height="20" Padding="8,0" FontSize="10.2" FontWeight="SemiBold"
+                                        Background="Transparent" Foreground="#C2410C" BorderThickness="0" Cursor="Hand"
+                                        Click="BtnSnapRight_Click" />
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="Rộng W:" FontSize="10.8" Foreground="#475569" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" Margin="0,0,5,0" />
+                        <Border Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="4" Padding="2,0">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBox x:Name="TxtSectionW" Width="50" Height="22" FontSize="11" FontWeight="SemiBold"
+                                         VerticalContentAlignment="Center" HorizontalContentAlignment="Right"
+                                         BorderThickness="0" Padding="3,0"
+                                         KeyDown="TxtSectionNumeric_KeyDown" LostFocus="TxtSectionNumeric_LostFocus" />
+                                <TextBlock Text="mm" FontSize="10" Foreground="#64748B" VerticalAlignment="Center" Margin="2,0,4,0" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+
+                <TextBlock x:Name="LblSheetDragHint" Visibility="Collapsed" FontSize="10.8" Foreground="#475569"
+                           VerticalAlignment="Center"
+                           Text="Nắm kéo trực tiếp khung PLAN / A / B / REO / Schedule trên khổ A3 (áp dụng cho Gói 1 &amp; Gói 2) • Khung nét đứt là vị trí gốc." />
+            </Grid>
+        </Border>
     </Grid>
 </UserControl>

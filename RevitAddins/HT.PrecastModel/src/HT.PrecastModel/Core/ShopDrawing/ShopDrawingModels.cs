@@ -138,6 +138,11 @@ namespace HT.PrecastModel.Core.ShopDrawing
         public double CropMarginRightFt { get; set; }
         public double CropMarginBottomFt { get; set; }
         public double CropMarginTopFt { get; set; }
+        // Optional extra left/right viewer callout extent measured on PLAN (Option 4A for Section A)
+        public double CalloutExtraLeftFt { get; set; }
+        public double CalloutExtraRightFt { get; set; }
+        // True if this local detail view (e.g. Section B) frames Cast-In Plates (CP1) in the template
+        public bool DetailFramesCastInPlate { get; set; }
         public double CropWidthFt { get; set; }
         public double CropHeightFt { get; set; }
         public bool IsLocalDetailCrop { get; set; } // e.g. Section B 1:10 (< 70% wall span)
@@ -227,6 +232,7 @@ namespace HT.PrecastModel.Core.ShopDrawing
         public int MemberCount { get; set; }
         public bool HasWall { get; set; }
         public bool IsChecked { get; set; }
+        public bool HasCustomLayout { get; set; }
 
         public bool HasSheet => ExistingSheetId > 0;
         public bool IsIncomplete => !HasSheet || ExistingViewCount < 4 || ExistingScheduleCount < 2;
@@ -234,9 +240,10 @@ namespace HT.PrecastModel.Core.ShopDrawing
         {
             get
             {
-                if (!HasSheet) return "Chưa có Sheet";
-                if (IsIncomplete) return $"Thiếu ({ExistingViewCount}V / {ExistingScheduleCount}S)";
-                return $"Đủ ({ExistingViewCount}V / {ExistingScheduleCount}S)";
+                string baseBadge = !HasSheet
+                    ? "Chưa có Sheet"
+                    : (IsIncomplete ? $"Thiếu ({ExistingViewCount}V / {ExistingScheduleCount}S)" : $"Đủ ({ExistingViewCount}V / {ExistingScheduleCount}S)");
+                return HasCustomLayout ? $"{baseBadge} • ✎" : baseBadge;
             }
         }
     }
@@ -257,6 +264,9 @@ namespace HT.PrecastModel.Core.ShopDrawing
         public HashSet<long> SelectedTemplateViewIds { get; set; }
         public HashSet<long> SelectedTemplateScheduleIds { get; set; }
         public HashSet<long> SelectedTemplateLegendIds { get; set; }
+
+        // Tab 1 (LayoutOnly) per-assembly interactive overrides (Section cut plane/crop + A3 Sheet drag)
+        public Dictionary<long, AssemblyLayoutOverride> AssemblyOverrides { get; } = new Dictionary<long, AssemblyLayoutOverride>();
 
         // Tab 2 options (Auto Dim Pro)
         public AutoDimSettings AutoDimSettings { get; set; } = new AutoDimSettings();
@@ -292,6 +302,120 @@ namespace HT.PrecastModel.Core.ShopDrawing
         public int ClonedTagsCount { get; set; }
         public int ClonedSpotsCount { get; set; }
         public string Message { get; set; } = string.Empty;
+    }
+
+    public sealed class SectionPlacementOverride
+    {
+        public long TemplateViewId { get; set; }
+        public double? CutPlaneNormAlongViewDir { get; set; } // 0 = top, 1 = bottom for top-down ViewDir=(0,0,-1)
+        public double? DetailAnchorNormU { get; set; }        // 0 = left edge, 0.5 = center, 1 = right edge
+        public double? DetailCropWidthFt { get; set; }        // optional custom local detail crop width (ft)
+
+        public SectionPlacementOverride Clone() => new SectionPlacementOverride
+        {
+            TemplateViewId = TemplateViewId,
+            CutPlaneNormAlongViewDir = CutPlaneNormAlongViewDir,
+            DetailAnchorNormU = DetailAnchorNormU,
+            DetailCropWidthFt = DetailCropWidthFt
+        };
+    }
+
+    public sealed class ViewportSheetOverride
+    {
+        public long TemplateViewId { get; set; }
+        public double DeltaSheetXFt { get; set; }
+        public double DeltaSheetYFt { get; set; }
+
+        public ViewportSheetOverride Clone() => new ViewportSheetOverride
+        {
+            TemplateViewId = TemplateViewId,
+            DeltaSheetXFt = DeltaSheetXFt,
+            DeltaSheetYFt = DeltaSheetYFt
+        };
+    }
+
+    public sealed class ScheduleSheetOverride
+    {
+        public long TemplateScheduleViewId { get; set; }
+        public double DeltaSheetXFt { get; set; }
+        public double DeltaSheetYFt { get; set; }
+
+        public ScheduleSheetOverride Clone() => new ScheduleSheetOverride
+        {
+            TemplateScheduleViewId = TemplateScheduleViewId,
+            DeltaSheetXFt = DeltaSheetXFt,
+            DeltaSheetYFt = DeltaSheetYFt
+        };
+    }
+
+    public sealed class AssemblyLayoutOverride
+    {
+        public long AssemblyId { get; set; }
+        public Dictionary<long, SectionPlacementOverride> SectionOverrides { get; } = new Dictionary<long, SectionPlacementOverride>();
+        public Dictionary<long, ViewportSheetOverride> ViewportOverrides { get; } = new Dictionary<long, ViewportSheetOverride>();
+        public Dictionary<long, ScheduleSheetOverride> ScheduleOverrides { get; } = new Dictionary<long, ScheduleSheetOverride>();
+
+        public bool HasAnyOverride =>
+            SectionOverrides.Count > 0 ||
+            ViewportOverrides.Count > 0 ||
+            ScheduleOverrides.Count > 0;
+
+        public AssemblyLayoutOverride CloneForAssembly(long newAssemblyId)
+        {
+            var copy = new AssemblyLayoutOverride { AssemblyId = newAssemblyId };
+            foreach (var kv in SectionOverrides) copy.SectionOverrides[kv.Key] = kv.Value.Clone();
+            foreach (var kv in ViewportOverrides) copy.ViewportOverrides[kv.Key] = kv.Value.Clone();
+            foreach (var kv in ScheduleOverrides) copy.ScheduleOverrides[kv.Key] = kv.Value.Clone();
+            return copy;
+        }
+    }
+
+    public enum PreviewAccessoryKind
+    {
+        Other = 0,
+        CastInPlate,
+        GroutTube,
+        VoidTube,
+        Ferrule,
+        Lifter,
+        Bracing
+    }
+
+    public sealed class PreviewAccessoryItem
+    {
+        public PreviewAccessoryKind Kind { get; set; }
+        public double MinU { get; set; } // ft relative to wall MinU (0..LengthFt)
+        public double MaxU { get; set; }
+        public double MinV { get; set; } // ft relative to wall MinV (0..HeightFt)
+        public double MaxV { get; set; }
+        public double CenterU => 0.5 * (MinU + MaxU);
+        public double CenterV => 0.5 * (MinV + MaxV);
+        public string Label { get; set; } = string.Empty;
+    }
+
+    /// <summary>
+    /// Lightweight, pure-C# elevation geometry snapshot of a target Assembly (zero Revit objects)
+    /// used by Tab 1 Live View so users can drag Section A / B directly onto real panel features.
+    /// Coordinates are in feet relative to the panel's bottom-left outer corner (0..LengthFt, 0..HeightFt).
+    /// </summary>
+    public sealed class AssemblyElevationPreviewData
+    {
+        public long AssemblyId { get; set; }
+        public string AssemblyName { get; set; } = string.Empty;
+        public double LengthFt { get; set; }
+        public double HeightFt { get; set; }
+        public double ThicknessFt { get; set; }
+        public double LengthMm => LengthFt * 304.8;
+        public double HeightMm => HeightFt * 304.8;
+        public double ThicknessMm => ThicknessFt * 304.8;
+
+        // Optional inner bevel line X offsets (ft from left=0) when front face is narrower than outer envelope
+        public double FrontFaceMinU { get; set; }
+        public double FrontFaceMaxU { get; set; }
+
+        public List<Box2DFt> Openings { get; } = new List<Box2DFt>();
+        public List<Box2DFt> Recesses { get; } = new List<Box2DFt>();
+        public List<PreviewAccessoryItem> Accessories { get; } = new List<PreviewAccessoryItem>();
     }
 
     public sealed class ShopDrawingRunReport

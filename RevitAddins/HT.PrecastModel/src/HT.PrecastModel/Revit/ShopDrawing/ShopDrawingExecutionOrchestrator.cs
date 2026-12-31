@@ -5,6 +5,7 @@ using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using HT.PrecastModel.Core.AutoDim;
+using HT.PrecastModel.Core.Licensing;
 using HT.PrecastModel.Core.ShopDrawing;
 using HT.PrecastModel.Revit.AutoDim;
 
@@ -27,6 +28,18 @@ namespace HT.PrecastModel.Revit.ShopDrawing
             {
                 report.Summary = "Vui lòng chọn ít nhất 1 Assembly đích.";
                 return report;
+            }
+
+            // Hard backend License Gate for Package C (Full Clone 3.0) — cannot be bypassed by calling API directly!
+            if (opts.Mode == ShopDrawingTabMode.FullClone)
+            {
+                LicenseValidationResult lic = FullCloneLicenseService.ValidateInstalledLicense();
+                if (!lic.IsValid)
+                {
+                    report.OverallSuccess = false;
+                    report.Summary = "🔒 Gói C bị khóa bản quyền: " + lic.Message;
+                    return report;
+                }
             }
 
             Document doc = uidoc.Document;
@@ -122,6 +135,7 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                         // PHASE 2B (Tab 3): Run Full Clone 3.0 C# Engine across every view pair
                         else if (opts.Mode == ShopDrawingTabMode.FullClone && tmplWall != null && built.TargetWall != null)
                         {
+                            var cloneWarnings = new List<string>();
                             foreach (SynthesizedViewPair pair in built.ViewPairs)
                             {
                                 if (pair.SourceView == null || pair.TargetView == null) continue;
@@ -131,11 +145,19 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                                 itemRes.ClonedDimsCount += cc.ClonedDims;
                                 itemRes.ClonedTagsCount += cc.ClonedTags;
                                 itemRes.ClonedSpotsCount += cc.ClonedSpots;
+                                if (!string.IsNullOrEmpty(cc.WarningMessage))
+                                    cloneWarnings.Add(cc.WarningMessage);
                             }
 
                             doc.Regenerate();
                             if (opts.ResyncViewportsAfterClone)
                                 SheetLayoutBuilderService.ResyncViewportPositions(doc, built.ViewPairs);
+
+                            itemRes.Success = built.TargetSheet != null;
+                            itemRes.Message = BuildItemMessage(opts.Mode, itemRes) +
+                                (cloneWarnings.Count > 0 ? $" | ⚠ {string.Join("; ", cloneWarnings)}" : string.Empty);
+                            report.Items.Add(itemRes);
+                            continue;
                         }
 
                         itemRes.Success = built.TargetSheet != null;

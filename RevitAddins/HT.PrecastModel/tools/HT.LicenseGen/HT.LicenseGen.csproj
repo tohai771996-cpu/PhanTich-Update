@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>HT.LicenseGen</RootNamespace>
+    <AssemblyName>HT.LicenseGen</AssemblyName>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+
+  <!-- Share exact Licensing models & RSA signing logic from HT.PrecastModel Core -->
+  <ItemGroup>
+    <Compile Include="..\..\src\HT.PrecastModel\Core\Licensing\*.cs" Link="Licensing\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

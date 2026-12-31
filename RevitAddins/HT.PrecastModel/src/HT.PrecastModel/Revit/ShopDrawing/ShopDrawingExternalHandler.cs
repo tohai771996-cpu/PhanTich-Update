@@ -16,7 +16,8 @@ namespace HT.PrecastModel.Revit.ShopDrawing
         OpenSheet,
         RefreshData,
         AnalyzeTemplate,
-        UseActiveSheet
+        UseActiveSheet,
+        PreviewAssembly
     }
 
     public sealed class ShopDrawingRefreshPayload
@@ -37,12 +38,14 @@ namespace HT.PrecastModel.Revit.ShopDrawing
         public ShopDrawingActionKind PendingAction { get; set; } = ShopDrawingActionKind.None;
         public ShopDrawingRunOptions PendingRunOptions { get; set; }
         public long PendingSheetId { get; set; } = -1;
+        public long PendingPreviewAssemblyId { get; set; } = -1;
 
         public event Action<ShopDrawingRunReport> RunCompleted;
         public event Action<List<long>> AssembliesPicked;
         public event Action<ShopDrawingRefreshPayload> DataRefreshed;
         public event Action<SheetTemplateSnapshot> TemplateAnalyzed;
         public event Action<long, string> ActiveSheetResolved;
+        public event Action<AssemblyElevationPreviewData> AssemblyPreviewLoaded;
         public event Action<string, bool> StatusReported;
 
         public void Execute(UIApplication app)
@@ -145,6 +148,17 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                         else
                         {
                             StatusReported?.Invoke("View đang mở không phải là Sheet — hãy mở một Sheet mẫu trước.", true);
+                        }
+                        break;
+                    }
+
+                    case ShopDrawingActionKind.PreviewAssembly:
+                    {
+                        if (PendingPreviewAssemblyId > 0 &&
+                            doc.GetElement(new ElementId(PendingPreviewAssemblyId)) is AssemblyInstance prevAsm)
+                        {
+                            AssemblyElevationPreviewData prevData = SheetTemplateAnalyzer.ExtractAssemblyPreviewData(doc, prevAsm);
+                            AssemblyPreviewLoaded?.Invoke(prevData);
                         }
                         break;
                     }
