@@ -12,6 +12,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
@@ -33,8 +34,30 @@
             </Grid>
         </Border>
 
+        <!-- VAULT BAR: ENCRYPT TO .ENC (HOME PC) OR UNLOCK FROM .ENC (OFFICE PC) -->
+        <Border Grid.Row="1" Background="#FFFBEB" BorderBrush="#FDE68A" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="180" />
+                    <ColumnDefinition Width="8" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="LblVaultPrompt" Grid.Column="0" Text="Mật khẩu két khóa (.enc):"
+                           FontSize="11" FontWeight="SemiBold" Foreground="#92400E" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <PasswordBox x:Name="PwdVault" Grid.Column="1" Height="26" VerticalContentAlignment="Center" Padding="6,0" />
+                <Button x:Name="BtnVaultAction" Grid.Column="3" Content="Mã hóa → .enc (đẩy Git)"
+                        Height="26" Padding="10,0" FontSize="10.8" FontWeight="Bold"
+                        Background="#D97706" Foreground="White" BorderThickness="0" Cursor="Hand"
+                        Click="BtnVaultAction_Click" />
+                <TextBlock x:Name="LblVaultInfo" Grid.Column="4" Text="" FontSize="10.2" Foreground="#78350F"
+                           VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
+            </Grid>
+        </Border>
+
         <!-- INPUT FORM -->
-        <Border Grid.Row="1" Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="8" Padding="14,12" Margin="0,0,0,10">
+        <Border Grid.Row="2" Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="8" Padding="14,12" Margin="0,0,0,10">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -108,7 +131,7 @@
         </Border>
 
         <!-- OUTPUT LICENSE KEY -->
-        <Border Grid.Row="2" Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,10">
+        <Border Grid.Row="3" Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,10">
             <StackPanel>
                 <TextBlock Text="LICENSE KEY ĐÃ TẠO (COPY GỬI CHO NGƯỜI DÙNG):" FontSize="10.5" FontWeight="Bold" Foreground="#0284C7" Margin="0,0,0,5" />
                 <TextBox x:Name="TxtGeneratedKey" Height="78" FontFamily="Consolas" FontSize="10.5"
@@ -118,7 +141,7 @@
         </Border>
 
         <!-- ISSUED LOG -->
-        <Border Grid.Row="3" Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="8" Padding="12,10">
+        <Border Grid.Row="4" Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="8" Padding="12,10">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />

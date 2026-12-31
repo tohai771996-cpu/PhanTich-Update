@@ -15,4 +15,11 @@
     <Compile Include="..\..\src\HT.PrecastModel\Core\Licensing\*.cs" Link="Licensing\%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <!-- Copy encrypted private key vault (.enc) if present so office PC can unlock with master password -->
+  <ItemGroup Condition="Exists('HT_FullClone_PrivateKey.enc')">
+    <None Include="HT_FullClone_PrivateKey.enc">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
 </Project>

@@ -24,6 +24,7 @@ namespace HT.LicenseGen
         private readonly string _keyDir;
         private readonly string _privKeyPath;
         private readonly string _historyCsvPath;
+        private readonly string _encVaultPath;
         private string _privateKeyXml;
         private readonly ObservableCollection<IssuedKeyRow> _history = new ObservableCollection<IssuedKeyRow>();
 
@@ -33,6 +34,7 @@ namespace HT.LicenseGen
             _keyDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ht_license_keys");
             _privKeyPath = Path.Combine(_keyDir, "HT_FullClone_PrivateKey.xml");
             _historyCsvPath = Path.Combine(_keyDir, "issued_keys.csv");
+            _encVaultPath = ResolveEncVaultPath();
 
             DgHistory.ItemsSource = _history;
             TxtMachineId.Text = MachineFingerprint.GetCurrentMachineId();
@@ -42,6 +44,20 @@ namespace HT.LicenseGen
             LoadHistory();
         }
 
+        private static string ResolveEncVaultPath()
+        {
+            // Prefer source folder when running inside repo so exported .enc is ready for git commit
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            DirectoryInfo cur = new DirectoryInfo(baseDir);
+            for (int i = 0; i < 6 && cur != null; i++)
+            {
+                if (File.Exists(Path.Combine(cur.FullName, "HT.LicenseGen.csproj")))
+                    return Path.Combine(cur.FullName, "HT_FullClone_PrivateKey.enc");
+                cur = cur.Parent;
+            }
+            return Path.Combine(baseDir, "HT_FullClone_PrivateKey.enc");
+        }
+
         private void LoadPrivateKey()
         {
             if (File.Exists(_privKeyPath))
@@ -49,12 +65,58 @@ namespace HT.LicenseGen
                 _privateKeyXml = File.ReadAllText(_privKeyPath, Encoding.UTF8);
                 TxtKeyStatus.Text = "Private Key RSA-2048 OK";
                 BdgKeyStatus.Background = new SolidColorBrush(Color.FromRgb(0x06, 0x5F, 0x46));
+                BtnVaultAction.Content = "Mã hóa → .enc (đẩy Git)";
+                LblVaultInfo.Text = File.Exists(_encVaultPath)
+                    ? "Đã có bản mã hóa .enc (an toàn để đẩy Git)."
+                    : "Nhập mật khẩu ≥6 ký tự để xuất file .enc đồng bộ sang máy công ty.";
+            }
+            else if (File.Exists(_encVaultPath))
+            {
+                _privateKeyXml = null;
+                TxtKeyStatus.Text = "CẦN NHẬP MẬT KHẨU .ENC";
+                BdgKeyStatus.Background = new SolidColorBrush(Color.FromRgb(0xB4, 0x53, 0x09));
+                BtnVaultAction.Content = "Giải mã .enc → Mở khóa";
+                LblVaultInfo.Text = "Tìm thấy HT_FullClone_PrivateKey.enc — nhập mật khẩu để mở khóa máy này.";
             }
             else
             {
+                _privateKeyXml = null;
                 TxtKeyStatus.Text = "THIẾU PRIVATE KEY!";
                 BdgKeyStatus.Background = new SolidColorBrush(Color.FromRgb(0x99, 0x1B, 0x1B));
-                LblFeedback.Text = $"Không tìm thấy {_privKeyPath}. Hãy kiểm tra bản sao lưu Private Key của bạn!";
+                BtnVaultAction.IsEnabled = false;
+                LblVaultInfo.Text = $"Chưa có {_privKeyPath} hoặc HT_FullClone_PrivateKey.enc.";
+            }
+        }
+
+        private void BtnVaultAction_Click(object sender, RoutedEventArgs e)
+        {
+            string pwd = PwdVault.Password ?? string.Empty;
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(_privateKeyXml))
+                {
+                    // Export AES-256 encrypted .enc for safe Git sync
+                    string enc = PrivateKeyVault.Encrypt(_privateKeyXml, pwd);
+                    File.WriteAllText(_encVaultPath, enc, new UTF8Encoding(false));
+                    PwdVault.Clear();
+                    LblVaultInfo.Text = $"✓ Đã mã hóa AES-256 thành công: {Path.GetFileName(_encVaultPath)}";
+                    LblFeedback.Text = $"✓ Đã xuất file mã hóa an toàn tại: {_encVaultPath} (bạn có thể commit & push lên Git!).";
+                }
+                else if (File.Exists(_encVaultPath))
+                {
+                    // Unlock from .enc on office PC and install into local ~/.ht_license_keys/
+                    string encText = File.ReadAllText(_encVaultPath, Encoding.UTF8);
+                    string decXml = PrivateKeyVault.Decrypt(encText, pwd);
+                    if (!Directory.Exists(_keyDir)) Directory.CreateDirectory(_keyDir);
+                    File.WriteAllText(_privKeyPath, decXml, new UTF8Encoding(false));
+                    PwdVault.Clear();
+                    LoadPrivateKey();
+                    LblFeedback.Text = $"✓ Đã giải mã & cài Private Key thành công vào {_privKeyPath}! Sẵn sàng cấp Key.";
+                }
+            }
+            catch (Exception ex)
+            {
+                LblVaultInfo.Text = "✗ " + ex.Message;
             }
         }
 
