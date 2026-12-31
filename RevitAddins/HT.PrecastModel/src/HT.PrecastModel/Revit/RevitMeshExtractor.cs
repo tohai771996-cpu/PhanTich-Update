@@ -26,9 +26,13 @@ namespace HT.PrecastModel.Revit
         public bool IsCurved { get; set; }
         public bool IsRebateFace { get; set; }
         public double AreaSqFt { get; set; }
+        public double FaceStartSMm { get; set; }
         public double HostLengthMm { get; set; }
         public double MinZFt { get; set; }
         public double MaxZFt { get; set; }
+        public double FaceHeightMm => Math.Max(0.0, (MaxZFt - MinZFt) * PrecastCalculator.MmPerFoot);
+        public double CenterZFt => 0.5 * (MinZFt + MaxZFt);
+        public string DisplayLabel => $"{Label}  [L={HostLengthMm:0} × H={FaceHeightMm:0} mm]";
         public CurvedArcSpec? CurvedArc { get; set; }
 
         public Reference FaceRef { get; set; }
@@ -80,8 +84,9 @@ namespace HT.PrecastModel.Revit
                 return (pt, n, tan);
             }
 
-            // Straight PlanarFace evaluation
-            XYZ raw = wallP0 + wallStraightDir.Multiply(PrecastCalculator.MmToFt(sMm));
+            // Straight PlanarFace evaluation (sMm is local to this face [0..HostLengthMm])
+            double globalSMm = FaceStartSMm + sMm;
+            XYZ raw = wallP0 + wallStraightDir.Multiply(PrecastCalculator.MmToFt(globalSMm));
             XYZ ptZ = new XYZ(raw.X, raw.Y, zWorldFt);
             XYZ placePt = GeometryHelper.ProjectPointOnFace(ptZ, FaceNormal, FaceOrigin);
             return (placePt, FaceNormal, wallStraightDir);
@@ -152,13 +157,19 @@ namespace HT.PrecastModel.Revit
 
         public SelectableWallFace FindBestRebateFaceForSide(SelectableWallFace activeSideFace)
         {
-            if (!RecessCenterZFt.HasValue)
-                return null;
-
-            double rz = RecessCenterZFt.Value;
             var candidates = SelectableFaces
-                .Where(f => f.IsSideFace && f.IsRebateFace && rz >= f.MinZFt - 0.05 && rz <= f.MaxZFt + 0.05)
+                .Where(f => f.IsSideFace && f.IsRebateFace)
                 .ToList();
+
+            if (RecessCenterZFt.HasValue)
+            {
+                double rz = RecessCenterZFt.Value;
+                var zMatched = candidates
+                    .Where(f => rz >= f.MinZFt - 0.05 && rz <= f.MaxZFt + 0.05)
+                    .ToList();
+                if (zMatched.Count > 0)
+                    candidates = zMatched;
+            }
 
             if (candidates.Count == 0)
                 return null;
@@ -174,6 +185,18 @@ namespace HT.PrecastModel.Revit
             }
 
             return candidates.OrderByDescending(f => f.AreaSqFt).FirstOrDefault();
+        }
+
+        /// <summary>
+        /// Resolves the default host face for Ferrules: prefers a detected Rebate face on the wall
+        /// (even without picking a Recess element), otherwise falls back to the active main Host face.
+        /// </summary>
+        public SelectableWallFace FindDefaultFerruleFace(SelectableWallFace activeHostFace)
+        {
+            return FindBestRebateFaceForSide(activeHostFace)
+                ?? DetectedRebateFace
+                ?? activeHostFace
+                ?? FindDefaultFaceForMode(HostFaceMode.FrontInteriorFace);
         }
     }
 
@@ -325,7 +348,7 @@ namespace HT.PrecastModel.Revit
             };
 
             ExtractSelectableWallFaces(
-                targetWall, frame, metrics, intNormal, dir,
+                targetWall, frame, metrics, p0, intNormal, dir,
                 isCurved, wallArcCenterFt, wallArcStartRad, wallArcSweepRad,
                 ctx.SelectableFaces);
 
@@ -365,6 +388,7 @@ namespace HT.PrecastModel.Revit
             Element targetWall,
             WallLocalFrame frame,
             WallMetrics metrics,
+            XYZ wallP0,
             XYZ intNormal,
             XYZ wallDir,
             bool isCurvedWall,
@@ -385,6 +409,7 @@ namespace HT.PrecastModel.Revit
                 if (geom == null)
                     return;
 
+                var wallP0V = new Vec3(wallP0.X, wallP0.Y, wallP0.Z);
                 var intNormalV = new Vec3(intNormal.X, intNormal.Y, intNormal.Z);
                 var wallDirV = new Vec3(wallDir.X, wallDir.Y, wallDir.Z);
                 int idx = 1;
@@ -402,7 +427,7 @@ namespace HT.PrecastModel.Revit
 
                                 if (face is PlanarFace pf)
                                 {
-                                    AddPlanarSelectableFace(pf, frame, metrics, intNormalV, wallDirV, ref idx, output);
+                                    AddPlanarSelectableFace(pf, frame, metrics, wallP0V, intNormalV, wallDirV, ref idx, output);
                                 }
                                 else if (face is CylindricalFace cf)
                                 {
@@ -433,6 +458,7 @@ namespace HT.PrecastModel.Revit
             PlanarFace pf,
             WallLocalFrame frame,
             WallMetrics metrics,
+            Vec3 wallP0V,
             Vec3 intNormalV,
             Vec3 wallDirV,
             ref int idx,
@@ -449,12 +475,15 @@ namespace HT.PrecastModel.Revit
 
             double sumX = 0, sumY = 0, sumZ = 0;
             double minZ = double.MaxValue, maxZ = double.MinValue;
+            var worldVerts = new List<Vec3>(mesh.Vertices.Count);
             for (int v = 0; v < mesh.Vertices.Count; v++)
             {
                 XYZ wpt = mesh.Vertices[v];
                 if (wpt.Z < minZ) minZ = wpt.Z;
                 if (wpt.Z > maxZ) maxZ = wpt.Z;
-                Vec3 lpt = PreviewTransformMath.WorldFtToLocalMeters(frame, new Vec3(wpt.X, wpt.Y, wpt.Z));
+                var wv = new Vec3(wpt.X, wpt.Y, wpt.Z);
+                worldVerts.Add(wv);
+                Vec3 lpt = PreviewTransformMath.WorldFtToLocalMeters(frame, wv);
                 part.Positions.Add(lpt);
                 sumX += lpt.X; sumY += lpt.Y; sumZ += lpt.Z;
             }
@@ -472,6 +501,11 @@ namespace HT.PrecastModel.Revit
             WallFaceClassification cls = FaceClassificationHelper.Classify(fnWorld, intNormalV, wallDirV, idx);
             Vec3 fnLocal = PreviewTransformMath.Normalize(PreviewTransformMath.WorldDirToLocalDir(frame, fnWorld));
 
+            var (startSMm, endSMm) = CurvedWallMath.ComputePlanarFaceSpanMm(wallP0V, wallDirV, worldVerts);
+            double spanMm = endSMm - startSMm;
+            double faceStartSMm = spanMm > 1.0 ? startSMm : 0.0;
+            double hostLenMm = spanMm > 1.0 ? spanMm : metrics.LengthMm;
+
             double faceHeightFt = Math.Max(0, maxZ - minZ);
             bool isRebate = cls.IsSideFace && faceHeightFt < 0.85 * metrics.HeightFt && faceHeightFt > 0.05;
             string label = isRebate ? $"Rebate {cls.Label} (H={faceHeightFt * 304.8:0}mm)" : cls.Label;
@@ -485,7 +519,8 @@ namespace HT.PrecastModel.Revit
                 IsCurved = false,
                 IsRebateFace = isRebate,
                 AreaSqFt = pf.Area,
-                HostLengthMm = metrics.LengthMm,
+                FaceStartSMm = faceStartSMm,
+                HostLengthMm = hostLenMm,
                 MinZFt = minZ,
                 MaxZFt = maxZ,
                 FaceRef = pf.Reference,
@@ -521,12 +556,15 @@ namespace HT.PrecastModel.Revit
 
             double sumX = 0, sumY = 0, sumZ = 0;
             double minZ = double.MaxValue, maxZ = double.MinValue;
+            var worldVerts = new List<Vec3>(mesh.Vertices.Count);
             for (int v = 0; v < mesh.Vertices.Count; v++)
             {
                 XYZ wpt = mesh.Vertices[v];
                 if (wpt.Z < minZ) minZ = wpt.Z;
                 if (wpt.Z > maxZ) maxZ = wpt.Z;
-                Vec3 lpt = PreviewTransformMath.WorldFtToLocalMeters(frame, new Vec3(wpt.X, wpt.Y, wpt.Z));
+                var wv = new Vec3(wpt.X, wpt.Y, wpt.Z);
+                worldVerts.Add(wv);
+                Vec3 lpt = PreviewTransformMath.WorldFtToLocalMeters(frame, wv);
                 part.Positions.Add(lpt);
                 sumX += lpt.X; sumY += lpt.Y; sumZ += lpt.Z;
             }
@@ -553,10 +591,22 @@ namespace HT.PrecastModel.Revit
             var midNVec = new Vec3(midNormalWorld.X, midNormalWorld.Y, midNormalWorld.Z);
             double radialSign = midNVec.Dot(radialAtMid) >= 0.0 ? 1.0 : -1.0;
 
-            double sweepRad = isCurvedWall
-                ? wallArcSweepRad
-                : Math.Abs(bb.Max.U - bb.Min.U);
-            double startRad = isCurvedWall ? wallArcStartRad : bb.Min.U;
+            double startRad;
+            double sweepRad;
+            double faceStartSMm = 0.0;
+            if (isCurvedWall)
+            {
+                var (subStart, subSweep, startRatio, _) = CurvedWallMath.ComputeSubArcSpan(
+                    centerFt, wallArcStartRad, wallArcSweepRad, worldVerts);
+                startRad = subStart;
+                sweepRad = subSweep;
+                faceStartSMm = startRatio * (radiusFt * Math.Abs(wallArcSweepRad) * PrecastCalculator.MmPerFoot);
+            }
+            else
+            {
+                startRad = bb.Min.U;
+                sweepRad = Math.Abs(bb.Max.U - bb.Min.U);
+            }
 
             var arcSpec = new CurvedArcSpec(centerFt, radiusFt, startRad, sweepRad, radialSign);
             double hostLenMm = arcSpec.ArcLengthMm;
@@ -583,6 +633,7 @@ namespace HT.PrecastModel.Revit
                 IsCurved = true,
                 IsRebateFace = isRebate,
                 AreaSqFt = cf.Area,
+                FaceStartSMm = faceStartSMm,
                 HostLengthMm = hostLenMm,
                 MinZFt = minZ,
                 MaxZFt = maxZ,

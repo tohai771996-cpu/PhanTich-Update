@@ -19,6 +19,7 @@ namespace HT.PrecastModel.UI
         public PlacementPlan Plan { get; set; }
         public PrecastSettings Settings { get; set; }
         public SelectableWallFace SelectedHostFace { get; set; }
+        public SelectableWallFace FerruleHostFace { get; set; }
         public SelectableWallFace RebateHostFace { get; set; }
         public bool SnapFerruleToRebate { get; set; } = true;
         public FamilySymbol GroutSymbol { get; set; }
@@ -54,6 +55,19 @@ namespace HT.PrecastModel.UI
         private SelectableWallFace _hoveredFace;
 
         public event Action<SelectableWallFace> HostFacePicked;
+        public event Action<SelectableWallFace> FerruleFacePicked;
+
+        public void StartPickFerruleFace()
+        {
+            if (TglPickFace != null) TglPickFace.IsChecked = false;
+            if (TglPickFerruleFace != null) TglPickFerruleFace.IsChecked = true;
+        }
+
+        public void StopPickModes()
+        {
+            if (TglPickFace != null) TglPickFace.IsChecked = false;
+            if (TglPickFerruleFace != null) TglPickFerruleFace.IsChecked = false;
+        }
 
         public Real3DPreviewControl()
         {
@@ -92,6 +106,7 @@ namespace HT.PrecastModel.UI
             bool useColorCoded = TglColorMode.IsChecked == true;
             bool showCg = ChkShowCg.IsChecked == true;
 
+            bool isFerruleHoverMode = IsPickFerruleModeActive();
             Scene3DBuildResult stats = Scene3DBuilder.PopulateScene(
                 SceneGroup,
                 _meshExtractor,
@@ -101,7 +116,8 @@ namespace HT.PrecastModel.UI
                 includeFloorPlane: true,
                 includeCgMarker3D: showCg,
                 enableFacePicking: true,
-                hoveredFace: _hoveredFace);
+                hoveredFace: _hoveredFace,
+                hoverForFerrule: isFerruleHoverMode);
 
             _wallConcreteBrushes = stats.WallConcreteBrushes;
             _wallFaceHitMap = stats.WallFaceHitMap;
@@ -110,14 +126,15 @@ namespace HT.PrecastModel.UI
             if (TxtActiveFace != null)
             {
                 string activeLabel = state.SelectedHostFace?.Label ?? "Front (Interior)";
-                if (_hoveredFace != null && (state.SelectedHostFace == null || _hoveredFace.FaceIndex != state.SelectedHostFace.FaceIndex))
+                SelectableWallFace fFace = state.FerruleHostFace ?? state.RebateHostFace;
+                if (_hoveredFace != null)
                 {
-                    TxtActiveFace.Text = $"Host: {activeLabel}   |   Click to select: {_hoveredFace.Label}";
+                    string targetRole = isFerruleHoverMode ? "Ferrule Host" : "Main Host";
+                    TxtActiveFace.Text = $"Click to set {targetRole}: {_hoveredFace.DisplayLabel}";
                 }
-                else if (state.SnapFerruleToRebate && state.RebateHostFace != null &&
-                         (state.SelectedHostFace == null || state.RebateHostFace.FaceIndex != state.SelectedHostFace.FaceIndex))
+                else if (state.Plan.PlaceFerrule && fFace != null)
                 {
-                    TxtActiveFace.Text = $"Host: {activeLabel}   |   Ferrule → {state.RebateHostFace.Label}";
+                    TxtActiveFace.Text = $"Host: {activeLabel}   |   Ferrule: {fFace.Label} (L={fFace.HostLengthMm:0}, H={fFace.FaceHeightMm:0}mm)";
                 }
                 else
                 {
@@ -154,11 +171,33 @@ namespace HT.PrecastModel.UI
             return closestFace;
         }
 
+        private bool IsPickMainModeActive() =>
+            TglPickFace?.IsChecked == true || (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+
+        private bool IsPickFerruleModeActive() =>
+            TglPickFerruleFace?.IsChecked == true || (Keyboard.Modifiers & ModifierKeys.Alt) != 0;
+
         private void TglPickFace_Changed(object sender, RoutedEventArgs e)
         {
             bool picking = TglPickFace.IsChecked == true;
-            ViewportHost.Cursor = picking ? Cursors.Cross : Cursors.Arrow;
-            TglPickFace.Content = picking ? "Picking..." : "Pick Face";
+            if (picking && TglPickFerruleFace != null && TglPickFerruleFace.IsChecked == true)
+                TglPickFerruleFace.IsChecked = false;
+            ViewportHost.Cursor = (picking || TglPickFerruleFace?.IsChecked == true) ? Cursors.Cross : Cursors.Arrow;
+            TglPickFace.Content = picking ? "Picking Main..." : "Pick Face";
+            if (!picking && _hoveredFace != null)
+            {
+                _hoveredFace = null;
+                if (_lastState != null) RebuildScene3D(_lastState);
+            }
+        }
+
+        private void TglPickFerruleFace_Changed(object sender, RoutedEventArgs e)
+        {
+            bool picking = TglPickFerruleFace.IsChecked == true;
+            if (picking && TglPickFace != null && TglPickFace.IsChecked == true)
+                TglPickFace.IsChecked = false;
+            ViewportHost.Cursor = (picking || TglPickFace?.IsChecked == true) ? Cursors.Cross : Cursors.Arrow;
+            TglPickFerruleFace.Content = picking ? "Picking Ferrule..." : "Pick Ferrule";
             if (!picking && _hoveredFace != null)
             {
                 _hoveredFace = null;
@@ -266,14 +305,23 @@ namespace HT.PrecastModel.UI
 
         private void ViewportHost_MouseDown(object sender, MouseButtonEventArgs e)
         {
-            bool pickModeActive = TglPickFace?.IsChecked == true || (Keyboard.Modifiers & ModifierKeys.Control) != 0;
-            if (e.ChangedButton == MouseButton.Left && pickModeActive)
+            bool pickFerrule = IsPickFerruleModeActive();
+            bool pickMain = !pickFerrule && IsPickMainModeActive();
+            if (e.ChangedButton == MouseButton.Left && (pickFerrule || pickMain))
             {
                 SelectableWallFace hitFace = HitTestWallFace(e.GetPosition(MainViewport));
                 if (hitFace != null)
                 {
                     _hoveredFace = null;
-                    HostFacePicked?.Invoke(hitFace);
+                    if (pickFerrule)
+                    {
+                        if (TglPickFerruleFace != null) TglPickFerruleFace.IsChecked = false;
+                        FerruleFacePicked?.Invoke(hitFace);
+                    }
+                    else
+                    {
+                        HostFacePicked?.Invoke(hitFace);
+                    }
                     return;
                 }
             }
@@ -295,7 +343,7 @@ namespace HT.PrecastModel.UI
         {
             if (!_isDragging)
             {
-                bool pickModeActive = TglPickFace?.IsChecked == true || (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+                bool pickModeActive = IsPickMainModeActive() || IsPickFerruleModeActive();
                 if (pickModeActive && _lastState != null)
                 {
                     SelectableWallFace hit = HitTestWallFace(e.GetPosition(MainViewport));

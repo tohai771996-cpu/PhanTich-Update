@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using HT.PrecastModel.Core.Models;
 
 namespace HT.PrecastModel.Core.Services
@@ -106,6 +107,85 @@ namespace HT.PrecastModel.Core.Services
                 0.0);
 
             return new SurfaceEvalPoint(pt, normal, tangent);
+        }
+
+        /// <summary>
+        /// Computes the exact horizontal span [startSMm, endSMm] of a planar face's vertices
+        /// projected onto the straight wall direction from wallP0Ft.
+        /// </summary>
+        public static (double startSMm, double endSMm) ComputePlanarFaceSpanMm(
+            Vec3 wallP0Ft,
+            Vec3 wallDir,
+            IEnumerable<Vec3> faceVerticesWorldFt)
+        {
+            double minFt = double.MaxValue;
+            double maxFt = double.MinValue;
+            bool any = false;
+
+            if (faceVerticesWorldFt != null)
+            {
+                foreach (Vec3 v in faceVerticesWorldFt)
+                {
+                    double projFt = (v.X - wallP0Ft.X) * wallDir.X + (v.Y - wallP0Ft.Y) * wallDir.Y;
+                    if (projFt < minFt) minFt = projFt;
+                    if (projFt > maxFt) maxFt = projFt;
+                    any = true;
+                }
+            }
+
+            if (!any || maxFt <= minFt)
+                return (0.0, 0.0);
+
+            return (minFt * PrecastCalculator.MmPerFoot, maxFt * PrecastCalculator.MmPerFoot);
+        }
+
+        /// <summary>
+        /// Computes the exact sub-arc [faceStartRad, faceSweepRad] of a CylindricalFace's vertices
+        /// along the parent curved wall's sweep direction. Supports both full-length and partial-arc
+        /// rebate/pocket faces without wrapping errors.
+        /// </summary>
+        public static (double faceStartAngleRad, double faceSweepAngleRad, double startRatio, double endRatio)
+            ComputeSubArcSpan(
+                Vec3 centerWorldFt,
+                double wallStartAngleRad,
+                double wallSweepAngleRad,
+                IEnumerable<Vec3> faceVerticesWorldFt)
+        {
+            double absWallSweep = Math.Abs(wallSweepAngleRad);
+            if (absWallSweep < 1e-6 || faceVerticesWorldFt == null)
+                return (wallStartAngleRad, wallSweepAngleRad, 0.0, 1.0);
+
+            double sweepSign = wallSweepAngleRad >= 0.0 ? 1.0 : -1.0;
+            double wallMidAngle = wallStartAngleRad + wallSweepAngleRad * 0.5;
+
+            double minRel = double.MaxValue;
+            double maxRel = double.MinValue;
+            bool any = false;
+
+            foreach (Vec3 v in faceVerticesWorldFt)
+            {
+                double dx = v.X - centerWorldFt.X;
+                double dy = v.Y - centerWorldFt.Y;
+                if (dx * dx + dy * dy < 1e-10)
+                    continue;
+
+                double a = Math.Atan2(dy, dx);
+                // Unwrap relative to the wall's midpoint angle so angles across ±pi stay contiguous
+                double relFromMid = WrapAngleToMinusPiPi(a - wallMidAngle) * sweepSign;
+                double relFromStart = relFromMid + absWallSweep * 0.5;
+                if (relFromStart < minRel) minRel = relFromStart;
+                if (relFromStart > maxRel) maxRel = relFromStart;
+                any = true;
+            }
+
+            if (!any || (maxRel - minRel) < 1e-5)
+                return (wallStartAngleRad, wallSweepAngleRad, 0.0, 1.0);
+
+            double faceStartRad = wallStartAngleRad + sweepSign * minRel;
+            double faceSweepRad = sweepSign * (maxRel - minRel);
+            double startRatio = minRel / absWallSweep;
+            double endRatio = maxRel / absWallSweep;
+            return (faceStartRad, faceSweepRad, startRatio, endRatio);
         }
     }
 }

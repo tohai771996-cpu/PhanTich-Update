@@ -222,7 +222,7 @@
                     <Label Grid.Column="2" Content="Offset Z:" />
                     <TextBox x:Name="TxtFerruleOffset" Grid.Column="3" Text="0" />
                 </Grid>
-                <Grid Margin="0,0,0,8">
+                <Grid Margin="0,0,0,6">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="78" />
                         <ColumnDefinition Width="68" />
@@ -238,6 +238,23 @@
                     <Label Grid.Column="4" Content="Spacing:" />
                     <TextBox x:Name="TxtFerruleSpacing" Grid.Column="5" Text="600" />
                 </Grid>
+                <Grid Margin="0,0,0,4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="78" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="68" />
+                    </Grid.ColumnDefinitions>
+                    <Label Grid.Column="0" Content="Ferrule Host:" />
+                    <ComboBox x:Name="CmbFerruleFace" Grid.Column="1" Margin="0,0,6,0"
+                              DisplayMemberPath="DisplayLabel"
+                              Background="#F0FDFA" BorderBrush="#5EEAD4" />
+                    <Button x:Name="BtnPickFerruleFace" Grid.Column="2" Content="Pick 3D" Height="26"
+                            Background="#0D9488" Foreground="White" FontWeight="Bold" FontSize="11"
+                            BorderThickness="0" Cursor="Hand" Click="BtnPickFerruleFace_Click"
+                            ToolTip="Click a surface directly on the 3D Preview to host Ferrules (Alt + Click)" />
+                </Grid>
+                <TextBlock x:Name="TxtFerruleFaceInfo" Text="Ferrule face: loading..."
+                           Margin="78,0,0,8" FontSize="11" FontWeight="SemiBold" Foreground="#0F766E" />
 
                 <Border Style="{StaticResource SeparatorStyle}" />
 
@@ -281,7 +298,7 @@
                 <Border Style="{StaticResource SeparatorStyle}" />
 
                 <!-- HOST FACE MODE -->
-                <Grid Margin="0,4,0,6">
+                <Grid Margin="0,4,0,10">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="92" />
                         <ColumnDefinition Width="*" />
@@ -294,10 +311,6 @@
                         <ComboBoxItem x:Name="CmbHostFaceCustomItem" Content="Custom Face (Pick on 3D View)" />
                     </ComboBox>
                 </Grid>
-
-                <CheckBox x:Name="ChkSnapFerruleToRebate" Content="Auto-snap Ferrules to Rebate face"
-                          IsChecked="True" Margin="92,0,0,10" FontSize="11.5" Foreground="#0F766E"
-                          Visibility="Collapsed" />
             </StackPanel>
         </ScrollViewer>
 

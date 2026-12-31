@@ -91,19 +91,22 @@ namespace HT.PrecastModel.UI
 
                 if (rebateBandHalfHeightMm > 1.0)
                 {
-                    Point rbTop = ToPx(0, plan.RecessZMm + rebateBandHalfHeightMm);
-                    Point rbBot = ToPx(0, plan.RecessZMm - rebateBandHalfHeightMm);
+                    double fStart = plan.FerruleFaceLengthMm > 1.0 ? plan.FerruleFaceStartMm : 0.0;
+                    double fEnd = plan.FerruleFaceLengthMm > 1.0 ? (plan.FerruleFaceStartMm + plan.FerruleFaceLengthMm) : plan.WallLengthMm;
+                    double fZ = plan.FerruleCenterZMm > 0.1 ? plan.FerruleCenterZMm : plan.RecessZMm;
+                    Point rb1 = ToPx(fStart, fZ + rebateBandHalfHeightMm);
+                    Point rb2 = ToPx(fEnd, fZ - rebateBandHalfHeightMm);
                     var rbRect = new Rectangle
                     {
-                        Width = Math.Max(1.0, wallRightPx - wallLeftPx),
-                        Height = Math.Max(2.0, Math.Abs(rbBot.Y - rbTop.Y)),
+                        Width = Math.Max(2.0, Math.Abs(rb2.X - rb1.X)),
+                        Height = Math.Max(2.0, Math.Abs(rb2.Y - rb1.Y)),
                         Fill = FreezeBrush(Color.FromArgb(65, 20, 184, 166)),
                         Stroke = FerruleBrush,
-                        StrokeThickness = 0.8,
+                        StrokeThickness = 0.9,
                         StrokeDashArray = new DoubleCollection { 4, 3 }
                     };
-                    Canvas.SetLeft(rbRect, wallLeftPx);
-                    Canvas.SetTop(rbRect, Math.Min(rbTop.Y, rbBot.Y));
+                    Canvas.SetLeft(rbRect, Math.Min(rb1.X, rb2.X));
+                    Canvas.SetTop(rbRect, Math.Min(rb1.Y, rb2.Y));
                     canvas.Children.Add(rbRect);
                 }
 
@@ -137,7 +140,10 @@ namespace HT.PrecastModel.UI
                     }
                 }
                 if (plan.PlaceFerrule)
-                    foreach (double x in plan.FerruleXMm) DrawComp(x, plan.RecessZMm, FerruleBrush, 9, 14);
+                {
+                    double fZ = plan.FerruleCenterZMm > 0.1 ? plan.FerruleCenterZMm : plan.RecessZMm;
+                    foreach (double x in plan.FerruleXMm) DrawComp(x, fZ, FerruleBrush, 9, 14);
+                }
                 if (plan.PlaceBracing)
                     foreach (double x in plan.BracingXMm) DrawComp(x, plan.BracingZMm, BracingBrush, 14, 14);
             }
@@ -321,12 +327,15 @@ namespace HT.PrecastModel.UI
 
             if (plan.PlaceFerrule && plan.FerruleXMm.Count > 0)
             {
-                var pts = new List<double> { 0, plan.WallLengthMm };
+                double fStart = plan.FerruleFaceLengthMm > 1.0 ? plan.FerruleFaceStartMm : 0.0;
+                double fEnd = plan.FerruleFaceLengthMm > 1.0 ? (plan.FerruleFaceStartMm + plan.FerruleFaceLengthMm) : plan.WallLengthMm;
+                double fZ = plan.FerruleCenterZMm > 0.1 ? plan.FerruleCenterZMm : plan.RecessZMm;
+                var pts = new List<double> { fStart, fEnd };
                 pts.AddRange(plan.FerruleXMm);
-                double yFerrule = ToPx(0, plan.RecessZMm).Y + 26.0;
+                double yFerrule = ToPx(fStart, fZ).Y + 26.0;
                 if (bracingDimY.HasValue && Math.Abs(yFerrule - bracingDimY.Value) < 24.0)
                     yFerrule = bracingDimY.Value + 26.0;
-                DrawHorizontalDimString(pts, plan.RecessZMm, yFerrule, FerruleBrush);
+                DrawHorizontalDimString(pts, fZ, yFerrule, FerruleBrush);
             }
         }
 

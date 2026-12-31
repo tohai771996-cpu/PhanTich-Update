@@ -27,6 +27,10 @@ namespace HT.PrecastModel.Core.Models
         public List<double> EdgeLifterZMm { get; set; } = new List<double>();
 
         public bool PlaceFerrule { get; set; }
+        public double FerruleFaceStartMm { get; set; }
+        public double FerruleFaceLengthMm { get; set; }
+        public double FerruleFaceHeightMm { get; set; }
+        public double FerruleCenterZMm { get; set; }
         public List<double> FerruleXMm { get; set; } = new List<double>();
 
         public bool PlaceBracing { get; set; }

@@ -11,7 +11,8 @@ $repoRoot = Split-Path -Parent $scriptDir
 $sln = Join-Path $repoRoot "HT.PrecastModel.sln"
 $csproj = Join-Path $repoRoot "src\HT.PrecastModel\HT.PrecastModel.csproj"
 
-Write-Host "==> 1/3 Running full clean Release build..." -ForegroundColor Cyan
+$tfm = if ($RevitVersion -eq "2024") { "net48" } else { "net8.0-windows" }
+Write-Host "==> 1/3 Running full clean Release build (Revit $RevitVersion / $tfm)..." -ForegroundColor Cyan
 dotnet build $csproj -c $Configuration --no-incremental -p:RevitVersion=$RevitVersion
 if ($LASTEXITCODE -ne 0) { throw "Build failed!" }
 
@@ -23,7 +24,7 @@ Write-Host "==> 3/3 Packaging release/Revit$RevitVersion..." -ForegroundColor Cy
 $releaseDir = Join-Path $repoRoot "release\Revit$RevitVersion"
 New-Item -ItemType Directory -Path $releaseDir -Force | Out-Null
 
-$dllSrc = Join-Path $repoRoot "src\HT.PrecastModel\bin\$Configuration\net48\HT.PrecastModel.dll"
+$dllSrc = Join-Path $repoRoot "src\HT.PrecastModel\bin\$Configuration\$tfm\HT.PrecastModel.dll"
 $addinSrc = Join-Path $repoRoot "src\HT.PrecastModel\HT.PrecastModel.addin"
 
 Copy-Item $dllSrc (Join-Path $releaseDir "HT.PrecastModel.dll") -Force

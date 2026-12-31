@@ -73,5 +73,50 @@ namespace HT.PrecastModel.Tests
             var (_, sweepRad) = CurvedWallMath.ComputeStartAndSignedSweep(CenterFt, P1Ft, MidFt, P0Ft);
             Assert.Equal(-Math.PI / 2.0, sweepRad, 5);
         }
+
+        [Fact]
+        public void ComputeSubArcSpan_PartialCurvedFace_ReturnsExactLocalArcLength()
+        {
+            var (wallStart, wallSweep) = CurvedWallMath.ComputeStartAndSignedSweep(CenterFt, P0Ft, MidFt, P1Ft);
+            double rFt = 1795.0 / 304.8;
+
+            // Partial rebate spanning 15 deg .. 75 deg (60 deg out of 90 deg)
+            double a1 = wallStart + (15.0 * Math.PI / 180.0);
+            double a2 = wallStart + (45.0 * Math.PI / 180.0);
+            double a3 = wallStart + (75.0 * Math.PI / 180.0);
+            var verts = new[]
+            {
+                new Vec3(CenterFt.X + rFt * Math.Cos(a1), CenterFt.Y + rFt * Math.Sin(a1), 10.0),
+                new Vec3(CenterFt.X + rFt * Math.Cos(a2), CenterFt.Y + rFt * Math.Sin(a2), 10.5),
+                new Vec3(CenterFt.X + rFt * Math.Cos(a3), CenterFt.Y + rFt * Math.Sin(a3), 10.0),
+            };
+
+            var (fStart, fSweep, r0, r1) = CurvedWallMath.ComputeSubArcSpan(CenterFt, wallStart, wallSweep, verts);
+            var subArc = new CurvedArcSpec(CenterFt, rFt, fStart, fSweep, -1.0);
+
+            Assert.Equal(60.0 * Math.PI / 180.0, fSweep, 5);
+            Assert.Equal(1795.0 * (Math.PI / 3.0), subArc.ArcLengthMm, 1);
+            Assert.Equal(15.0 / 90.0, r0, 5);
+            Assert.Equal(75.0 / 90.0, r1, 5);
+        }
+
+        [Fact]
+        public void ComputePlanarFaceSpanMm_PartialStraightFace_ReturnsExactStartAndLength()
+        {
+            var p0 = new Vec3(0, 0, 0);
+            var dir = new Vec3(1, 0, 0);
+            var verts = new[]
+            {
+                new Vec3(800.0 / 304.8, 0.2, 5.0),
+                new Vec3(2300.0 / 304.8, 0.2, 5.0),
+                new Vec3(2300.0 / 304.8, 0.2, 5.8),
+                new Vec3(800.0 / 304.8, 0.2, 5.8),
+            };
+
+            var (startMm, endMm) = CurvedWallMath.ComputePlanarFaceSpanMm(p0, dir, verts);
+            Assert.Equal(800.0, startMm, 2);
+            Assert.Equal(2300.0, endMm, 2);
+            Assert.Equal(1500.0, endMm - startMm, 2);
+        }
     }
 }

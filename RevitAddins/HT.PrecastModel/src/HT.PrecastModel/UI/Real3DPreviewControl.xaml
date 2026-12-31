@@ -29,7 +29,13 @@
                               FontSize="11" FontWeight="Bold" Cursor="Hand"
                               Background="#FEF3C7" Foreground="#92400E" BorderBrush="#F59E0B"
                               Checked="TglPickFace_Changed" Unchecked="TglPickFace_Changed"
-                              ToolTip="Click any face on the 3D wall to set it as the Host Face (or hold Ctrl + Click anytime)" />
+                              ToolTip="Click any face on the 3D wall to set Main Host Face (or Ctrl + Click anytime)" />
+
+                <ToggleButton x:Name="TglPickFerruleFace" Content="Pick Ferrule" Padding="8,3" Margin="2,0"
+                              FontSize="11" FontWeight="Bold" Cursor="Hand"
+                              Background="#CCFBF1" Foreground="#0F766E" BorderBrush="#14B8A6"
+                              Checked="TglPickFerruleFace_Changed" Unchecked="TglPickFerruleFace_Changed"
+                              ToolTip="Click any face on the 3D wall to set the Ferrule Host Face (or Alt + Click anytime)" />
 
                 <Rectangle Width="1" Height="18" Fill="#CBD5E1" Margin="6,0" VerticalAlignment="Center" />
 
@@ -114,7 +120,7 @@
                 <!-- HUD CONTROLS HINT (BOTTOM LEFT) -->
                 <Border VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="10"
                         Background="#CC0F172A" CornerRadius="4" Padding="8,4" IsHitTestVisible="False">
-                    <TextBlock Text="Pick Face: Ctrl+Click / Pick Face  |  Orbit: Drag  |  Pan: Shift+Drag / Mid  |  Zoom: Wheel"
+                    <TextBlock Text="Main Face: Ctrl+Click  |  Ferrule Face: Alt+Click  |  Orbit: Drag  |  Pan: Shift+Drag  |  Zoom: Wheel"
                                Foreground="#E2E8F0" FontSize="10.2" />
                 </Border>
 

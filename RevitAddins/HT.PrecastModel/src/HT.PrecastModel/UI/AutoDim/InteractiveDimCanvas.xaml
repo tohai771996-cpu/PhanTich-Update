@@ -1,0 +1,101 @@
+<UserControl x:Class="HT.PrecastModel.UI.AutoDim.InteractiveDimCanvas"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="Transparent">
+    <UserControl.Resources>
+        <Style x:Key="CadBtnStyle" TargetType="Button">
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="Margin" Value="2,0" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Background" Value="#F1F5F9" />
+            <Setter Property="Foreground" Value="#1E293B" />
+            <Setter Property="BorderBrush" Value="#CBD5E1" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- CAD VIEWPORT TOOLBAR -->
+        <Border Grid.Row="0" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="0,0,0,1" Padding="8,6">
+            <DockPanel LastChildFill="False">
+                <WrapPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                    <Button Content="Fit" Style="{StaticResource CadBtnStyle}" Click="BtnFit_Click" ToolTip="Reset Zoom &amp; Fit Extents (Double-Click Canvas)" />
+                    <Button Content="+" Style="{StaticResource CadBtnStyle}" Width="26" Click="BtnZoomIn_Click" ToolTip="Zoom In" />
+                    <Button Content="−" Style="{StaticResource CadBtnStyle}" Width="26" Click="BtnZoomOut_Click" ToolTip="Zoom Out" />
+                    <TextBlock x:Name="TxtZoomPct" Text="100%" FontSize="11" FontWeight="Bold" Foreground="#0B3C5D"
+                               VerticalAlignment="Center" Margin="6,0,8,0" Width="40" />
+
+                    <Rectangle Width="1" Height="18" Fill="#CBD5E1" Margin="2,0,8,0" VerticalAlignment="Center" />
+
+                    <ToggleButton x:Name="TglTheme" Content="Light CAD Sheet" Padding="8,3" Margin="2,0"
+                                  FontSize="11" FontWeight="SemiBold" Cursor="Hand"
+                                  Background="#E0F2FE" Foreground="#0369A1" BorderBrush="#7DD3FC"
+                                  Checked="TglTheme_Changed" Unchecked="TglTheme_Changed"
+                                  ToolTip="Toggle Light CAD Paper vs Dark Blueprint theme" />
+
+                    <CheckBox x:Name="ChkGrid" Content="Grid" IsChecked="True" FontSize="11" Margin="10,0,0,0"
+                              VerticalAlignment="Center" Click="ChkOption_Click" />
+                    <CheckBox x:Name="ChkLabels" Content="Dim Labels" IsChecked="True" FontSize="11" Margin="8,0,0,0"
+                              VerticalAlignment="Center" Click="ChkOption_Click" />
+                </WrapPanel>
+
+                <!-- LIVE COUNTERS -->
+                <Border DockPanel.Dock="Right" Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1"
+                        CornerRadius="4" Padding="8,2" VerticalAlignment="Center">
+                    <TextBlock x:Name="TxtMetricsBadge" Text="0 Dim Chains" FontSize="11" FontWeight="Bold" Foreground="#1D4ED8" />
+                </Border>
+            </DockPanel>
+        </Border>
+
+        <!-- INTERACTIVE 2D STAGE -->
+        <Border Grid.Row="1" x:Name="StageHost" Background="#FFFFFF" ClipToBounds="True"
+                MouseDown="StageHost_MouseDown"
+                MouseMove="StageHost_MouseMove"
+                MouseUp="StageHost_MouseUp"
+                MouseWheel="StageHost_MouseWheel"
+                MouseLeave="StageHost_MouseLeave"
+                SizeChanged="StageHost_SizeChanged">
+            <Grid>
+                <Canvas x:Name="DrawCanvas" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ClipToBounds="True" />
+
+                <!-- HOVER INSPECT PILL (TOP RIGHT) -->
+                <Border x:Name="InspectBadge" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="10"
+                        Background="#EB0F172A" CornerRadius="5" Padding="10,5" Visibility="Collapsed" IsHitTestVisible="False">
+                    <TextBlock x:Name="TxtInspect" Text="" Foreground="#F8FAFC" FontSize="11.5" FontWeight="SemiBold" />
+                </Border>
+
+                <!-- EMPTY STATE -->
+                <TextBlock x:Name="TxtEmpty" Text="Click 'Scan View' to load Assembly elevation &amp; live dimension simulation."
+                           Foreground="#64748B" FontSize="13" FontWeight="SemiBold"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
+
+                <!-- BOTTOM LEFT CONTROLS HINT -->
+                <Border VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="10"
+                        Background="#CC0F172A" CornerRadius="4" Padding="8,4" IsHitTestVisible="False">
+                    <TextBlock Text="Zoom: Wheel  |  Pan: Drag  |  Fit: Double-Click  |  Hover: Inspect Dim/Element  |  Click Element: Select in Revit"
+                               Foreground="#E2E8F0" FontSize="10.2" />
+                </Border>
+
+                <!-- BOTTOM RIGHT TELEMETRY -->
+                <Border VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="10"
+                        Background="#E6FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="4"
+                        Padding="8,4" IsHitTestVisible="False">
+                    <TextBlock x:Name="TxtTelemetry" Text="Ready" Foreground="#334155" FontSize="10.5" FontWeight="SemiBold" />
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- LEGEND STRIP -->
+        <Border Grid.Row="2" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Padding="8,6">
+            <WrapPanel x:Name="PnlLegend" />
+        </Border>
+    </Grid>
+</UserControl>

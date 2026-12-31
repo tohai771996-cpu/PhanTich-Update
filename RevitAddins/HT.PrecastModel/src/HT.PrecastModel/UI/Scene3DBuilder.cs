@@ -41,7 +41,8 @@ namespace HT.PrecastModel.UI
             bool includeFloorPlane,
             bool includeCgMarker3D,
             bool enableFacePicking = false,
-            SelectableWallFace hoveredFace = null)
+            SelectableWallFace hoveredFace = null,
+            bool hoverForFerrule = false)
         {
             var stats = new Scene3DBuildResult();
             targetGroup.Children.Clear();
@@ -178,28 +179,28 @@ namespace HT.PrecastModel.UI
                 PlaceMeshInstances(state.EdgeLifterSymbol, PrecastComponentKind.EdgeLifter, list);
             }
 
-            // 5. Ferrules (auto-snaps to Rebate face e.g. F08 when available & enabled!)
-            if (plan.PlaceFerrule && plan.FerruleXMm.Count > 0)
-            {
-                SelectableWallFace ferruleFace = (state.SnapFerruleToRebate && state.RebateHostFace != null)
-                    ? state.RebateHostFace
-                    : activeFace;
-                double recessZFt = ctx.RecessCenterZFt ?? (ctx.Metrics.BottomZFt + PrecastCalculator.MmToFt(ctx.Metrics.RecessZMm));
+            // 5. Ferrules (placed directly from the chosen Ferrule Host Face's exact Length & Center Height!)
+            SelectableWallFace resolvedFerruleFace = state.FerruleHostFace
+                ?? (state.SnapFerruleToRebate ? state.RebateHostFace : null)
+                ?? activeFace;
 
-                List<double> ferruleXs = plan.FerruleXMm;
-                if (ferruleFace != activeFace && ferruleFace.HostLengthMm > 1.0)
-                {
-                    double fStart = PrecastSettings.ParseDoubleOrDefault(cfg.FerruleStart, 0);
-                    double fEnd = PrecastSettings.ParseDoubleOrDefault(cfg.FerruleEnd, 0);
-                    double fSpacing = PrecastSettings.ParseDoubleOrDefault(cfg.FerruleSpacing, 0);
-                    ferruleXs = PrecastCalculator.ComputeFerruleXPositions(ferruleFace.HostLengthMm, fStart, fEnd, fSpacing);
-                }
+            if (plan.PlaceFerrule && resolvedFerruleFace != null)
+            {
+                double ferruleZFt = resolvedFerruleFace.CenterZFt;
+                double ferruleSpanMm = resolvedFerruleFace.HostLengthMm > 1.0
+                    ? resolvedFerruleFace.HostLengthMm
+                    : hostLenMm;
+
+                double fStart = PrecastSettings.ParseDoubleOrDefault(cfg.FerruleStart, 0);
+                double fEnd = PrecastSettings.ParseDoubleOrDefault(cfg.FerruleEnd, 0);
+                double fSpacing = PrecastSettings.ParseDoubleOrDefault(cfg.FerruleSpacing, 0);
+                List<double> ferruleXs = PrecastCalculator.ComputeFerruleXPositions(ferruleSpanMm, fStart, fEnd, fSpacing);
 
                 var list = new List<(XYZ, XYZ, XYZ)>();
                 foreach (double xMm in ferruleXs)
                 {
-                    var (pt, nm, tan) = ferruleFace.EvaluateAt(xMm, recessZFt + offsetFerruleFt, ctx.P0, ctx.Dir);
-                    list.Add((pt, ferruleFace.IsSideFace ? XYZ.BasisZ : tan, nm));
+                    var (pt, nm, tan) = resolvedFerruleFace.EvaluateAt(xMm, ferruleZFt + offsetFerruleFt, ctx.P0, ctx.Dir);
+                    list.Add((pt, resolvedFerruleFace.IsSideFace ? XYZ.BasisZ : tan, nm));
                 }
                 PlaceMeshInstances(state.FerruleSymbol, PrecastComponentKind.Ferrule, list);
             }
@@ -245,8 +246,8 @@ namespace HT.PrecastModel.UI
 
                     bool isSelected = sf.FaceIndex == activeFace.FaceIndex;
                     bool isHovered = hoveredFace != null && sf.FaceIndex == hoveredFace.FaceIndex;
-                    bool isActiveRebate = state.SnapFerruleToRebate && state.RebateHostFace != null &&
-                                          sf.FaceIndex == state.RebateHostFace.FaceIndex && !isSelected;
+                    bool isActiveFerruleFace = plan.PlaceFerrule && resolvedFerruleFace != null &&
+                                               sf.FaceIndex == resolvedFerruleFace.FaceIndex && !isSelected;
 
                     MeshGeometry3D mesh = BuildSingleWpfMesh(sf.LocalMesh);
                     RgbColor baseColor = useColorCoded ? new RgbColor(203, 213, 225) : sf.LocalMesh.Color;
@@ -254,17 +255,19 @@ namespace HT.PrecastModel.UI
                     SolidColorBrush brush;
                     if (isHovered)
                     {
-                        brush = new SolidColorBrush(Color.FromArgb((byte)Math.Max((int)highlightAlpha, 160), 56, 189, 248));
+                        brush = hoverForFerrule
+                            ? new SolidColorBrush(Color.FromArgb((byte)Math.Max((int)highlightAlpha, 175), 20, 184, 166))
+                            : new SolidColorBrush(Color.FromArgb((byte)Math.Max((int)highlightAlpha, 160), 56, 189, 248));
                     }
                     else if (isSelected)
                     {
                         brush = new SolidColorBrush(Color.FromArgb(highlightAlpha, 14, 165, 233));
                         stats.WallConcreteBrushes.Add(brush);
                     }
-                    else if (isActiveRebate)
+                    else if (isActiveFerruleFace)
                     {
-                        // Subtle teal highlight on the auto-snapped Rebate face (F08) for Ferrules!
-                        brush = new SolidColorBrush(Color.FromArgb((byte)Math.Max((int)alpha, 140), 20, 184, 166));
+                        // Crisp teal highlight on the chosen Ferrule Host Face!
+                        brush = new SolidColorBrush(Color.FromArgb((byte)Math.Max((int)alpha, 155), 20, 184, 166));
                         stats.WallConcreteBrushes.Add(brush);
                     }
                     else
@@ -275,11 +278,11 @@ namespace HT.PrecastModel.UI
 
                     var matGroup = new MaterialGroup();
                     matGroup.Children.Add(new DiffuseMaterial(brush));
-                    if (isSelected || isHovered || isActiveRebate)
+                    if (isSelected || isHovered || isActiveFerruleFace)
                     {
                         Color emColor = isHovered
-                            ? Color.FromArgb(95, 56, 189, 248)
-                            : (isSelected ? Color.FromArgb(55, 2, 132, 199) : Color.FromArgb(60, 13, 148, 136));
+                            ? (hoverForFerrule ? Color.FromArgb(105, 13, 148, 136) : Color.FromArgb(95, 56, 189, 248))
+                            : (isSelected ? Color.FromArgb(55, 2, 132, 199) : Color.FromArgb(70, 13, 148, 136));
                         var emissive = new SolidColorBrush(emColor);
                         emissive.Freeze();
                         matGroup.Children.Add(new EmissiveMaterial(emissive));

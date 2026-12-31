@@ -1,0 +1,223 @@
+<Window x:Class="HT.PrecastModel.UI.AutoDim.AutoDimProWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:HT.PrecastModel.UI.AutoDim"
+        Title="Auto Dim Pro (C# Native — Interactive 2D CAD Live View)"
+        Height="760" Width="1220" MinHeight="660" MinWidth="1020"
+        WindowStartupLocation="CenterOwner"
+        Background="#F4F6F9"
+        FontFamily="Segoe UI">
+    <Window.Resources>
+        <ResourceDictionary>
+            <Style TargetType="TextBox">
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Padding" Value="6,3" />
+                <Setter Property="BorderBrush" Value="#CBD5E1" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Background" Value="White" />
+            </Style>
+            <Style TargetType="ComboBox">
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Padding" Value="6,3" />
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Grid Margin="14">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="430" />
+            <ColumnDefinition Width="14" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- LEFT PANEL: CONTROLS -->
+        <Grid Grid.Column="0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- HEADER & SCAN -->
+            <Border Grid.Row="0" Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                        <TextBlock Text="Auto Dim Pro (C#)" FontSize="17" FontWeight="Bold" Foreground="#0B3C5D" />
+                        <TextBlock x:Name="LblSubTitle" Text="Ready — scanning active view..." FontSize="11.5"
+                                   Foreground="#475569" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <Button x:Name="BtnScan" Content="Scan View" Width="90" Height="28"
+                                Background="#E0F2FE" Foreground="#0369A1" BorderBrush="#7DD3FC" FontWeight="Bold"
+                                Cursor="Hand" Click="BtnScan_Click" />
+                        <CheckBox x:Name="ChkAutoScan" Content="Auto-Scan" IsChecked="True" FontSize="10.5"
+                                  Foreground="#475569" Margin="0,4,0,0" HorizontalAlignment="Center"
+                                  ToolTip="Automatically re-scan when you switch views or sheets in Revit" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- FAMILY LIST -->
+            <Border Grid.Row="1" Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,8">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                        <TextBlock Text="Families to Dimension" FontWeight="Bold" FontSize="12.5" Foreground="#0B3C5D" VerticalAlignment="Center" />
+                        <TextBlock x:Name="LblFamCount" DockPanel.Dock="Right" Text="0 families" FontSize="11" Foreground="#64748B" VerticalAlignment="Center" />
+                    </DockPanel>
+
+                    <TextBox x:Name="TxtFamilyFilter" Grid.Row="1" Height="26" Margin="0,0,0,6"
+                             ToolTip="Filter families by name" TextChanged="TxtFamilyFilter_TextChanged" />
+
+                    <ListBox x:Name="LstFamilies" Grid.Row="2" BorderBrush="#E2E8F0" BorderThickness="1" Padding="3"
+                             HorizontalContentAlignment="Stretch">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="2,3">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <CheckBox Grid.Column="0" IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                              VerticalAlignment="Center" Margin="0,0,7,0" Click="FamilyCheckBox_Click" />
+                                    <Border Grid.Column="1" Width="10" Height="10" CornerRadius="5"
+                                            Background="{Binding SwatchBrush}" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                    <TextBlock Grid.Column="2" Text="{Binding FamilyName}" FontSize="12"
+                                               Foreground="#0F172A" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <Border Grid.Column="3" Background="#F1F5F9" CornerRadius="8" Padding="6,1" Margin="6,0,0,0">
+                                        <TextBlock Text="{Binding CountText}" FontSize="10.5" FontWeight="SemiBold" Foreground="#475569" />
+                                    </Border>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,6,0,0">
+                        <Button Content="Select All" Width="82" Height="24" FontSize="11" Background="#F1F5F9"
+                                Foreground="#334155" BorderBrush="#CBD5E1" Margin="0,0,6,0" Cursor="Hand" Click="BtnSelectAll_Click" />
+                        <Button Content="Deselect All" Width="88" Height="24" FontSize="11" Background="#F1F5F9"
+                                Foreground="#334155" BorderBrush="#CBD5E1" Cursor="Hand" Click="BtnSelectNone_Click" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- DIMENSION OFFSETS -->
+            <Border Grid.Row="2" Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
+                <StackPanel>
+                    <TextBlock Text="Dimension Offsets (mm)" FontWeight="Bold" FontSize="12" Foreground="#0B3C5D" Margin="0,0,0,6" />
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="78" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="92" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Top Offset:" VerticalAlignment="Center" FontSize="11.5" Foreground="#334155" />
+                        <TextBox x:Name="TxtTopOffset" Grid.Row="0" Grid.Column="1" Text="450" Height="24" Margin="0,0,10,6" />
+                        <TextBlock Grid.Row="0" Grid.Column="2" Text="Bottom Offset:" VerticalAlignment="Center" FontSize="11.5" Foreground="#334155" />
+                        <TextBox x:Name="TxtBottomOffset" Grid.Row="0" Grid.Column="3" Text="450" Height="24" Margin="0,0,0,6" />
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Left Offset:" VerticalAlignment="Center" FontSize="11.5" Foreground="#334155" />
+                        <TextBox x:Name="TxtLeftOffset" Grid.Row="1" Grid.Column="1" Text="600" Height="24" Margin="0,0,10,0" />
+                        <TextBlock Grid.Row="1" Grid.Column="2" Text="Layer Spacing:" VerticalAlignment="Center" FontSize="11.5" Foreground="#334155" />
+                        <TextBox x:Name="TxtLayerSpacing" Grid.Row="1" Grid.Column="3" Text="250" Height="24" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- OVERALL / DIAGONAL / OPENINGS -->
+            <Border Grid.Row="3" Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
+                <StackPanel>
+                    <CheckBox x:Name="ChkOverall" Content="Wall Overall Dimensions (Width &amp; Height)" IsChecked="True" FontSize="11.8" FontWeight="SemiBold" Foreground="#1E293B" />
+                    <CheckBox x:Name="ChkDiagonal" Content="Diagonal Check (Đường chéo kiểm tra tấm tường)" IsChecked="True" FontSize="11.8" FontWeight="SemiBold" Foreground="#0284C7" Margin="0,5,0,0" />
+                    <CheckBox x:Name="ChkOpenings" Content="Auto-Dimension Wall Openings (Cửa / Lỗ mở)" IsChecked="True" FontSize="11.8" FontWeight="SemiBold" Foreground="#334155" Margin="0,5,0,0" />
+                    <CheckBox x:Name="ChkDummyJoints" Content="Dummy Joints — Red Dim (Rãnh giả mặt FF / NF)" IsChecked="True" FontSize="11.8" FontWeight="SemiBold" Foreground="#DC2626" Margin="0,5,0,0" />
+                    <CheckBox x:Name="ChkRecesses" Content="Wall Recesses &amp; Ferrule Heights (Rãnh âm &amp; Cao độ Ferrule)" IsChecked="True" FontSize="11.8" FontWeight="SemiBold" Foreground="#475569" Margin="0,5,0,0" />
+                </StackPanel>
+            </Border>
+
+            <!-- SPOT ELEVATIONS -->
+            <Border Grid.Row="4" Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="100" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <CheckBox x:Name="ChkSpotTop" Grid.Row="0" Grid.Column="0" Content="Top Spot:" IsChecked="True" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,6" />
+                    <ComboBox x:Name="CboSpotTop" Grid.Row="0" Grid.Column="1" Height="25" Margin="0,0,0,6" DisplayMemberPath="Name" />
+
+                    <CheckBox x:Name="ChkSpotBottom" Grid.Row="1" Grid.Column="0" Content="Bottom Spot:" IsChecked="True" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <ComboBox x:Name="CboSpotBottom" Grid.Row="1" Grid.Column="1" Height="25" DisplayMemberPath="Name" />
+                </Grid>
+            </Border>
+
+            <!-- DIMENSION STYLE -->
+            <Border Grid.Row="5" Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="100" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="Dim Style:" FontWeight="Bold" FontSize="11.8" Foreground="#334155" VerticalAlignment="Center" />
+                    <ComboBox x:Name="CboDimStyle" Grid.Column="1" Height="25" DisplayMemberPath="Name" />
+                </Grid>
+            </Border>
+
+            <!-- ACTION BUTTONS -->
+            <Grid Grid.Row="6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="8" />
+                    <ColumnDefinition Width="96" />
+                    <ColumnDefinition Width="8" />
+                    <ColumnDefinition Width="72" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="BtnRun" Grid.Column="0" Content="Run Auto Dim" Height="34"
+                        Background="#0284C7" Foreground="White" FontWeight="Bold" FontSize="13"
+                        BorderThickness="0" Cursor="Hand" Click="BtnRun_Click" />
+                <Button x:Name="BtnUndo" Grid.Column="2" Content="Undo Last" Height="34"
+                        Background="#FEF3C7" Foreground="#92400E" BorderBrush="#F59E0B" FontWeight="SemiBold"
+                        IsEnabled="False" Cursor="Hand" Click="BtnUndo_Click"
+                        ToolTip="Delete dimensions created by the previous Run Auto Dim click" />
+                <Button x:Name="BtnClose" Grid.Column="4" Content="Close" Height="34"
+                        Background="#F1F5F9" Foreground="#334155" BorderBrush="#CBD5E1" FontWeight="SemiBold"
+                        Cursor="Hand" Click="BtnClose_Click" />
+            </Grid>
+
+            <!-- STATUS BAR -->
+            <Border Grid.Row="7" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,8,0,0">
+                <TextBlock x:Name="LblStatus" Text="Ready." FontSize="11.2" Foreground="#475569" TextTrimming="CharacterEllipsis" />
+            </Border>
+        </Grid>
+
+        <!-- RIGHT PANEL: INTERACTIVE 2D CAD LIVE VIEW -->
+        <Border Grid.Column="2" Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
+            <local:InteractiveDimCanvas x:Name="LiveCanvas" />
+        </Border>
+    </Grid>
+</Window>

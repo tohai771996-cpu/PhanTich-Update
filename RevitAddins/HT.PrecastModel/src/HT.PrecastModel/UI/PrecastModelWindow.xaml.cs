@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using WpfComboBox = System.Windows.Controls.ComboBox;
@@ -21,8 +22,11 @@ namespace HT.PrecastModel.UI
         private readonly RevitMeshExtractor _meshExtractor;
         private readonly WallPreviewContext _wallPreviewContext;
         private SelectableWallFace _selectedHostFace;
+        private SelectableWallFace _selectedFerruleFace;
+        private bool _userPickedFerruleFace;
         private bool _isInitializing = true;
         private bool _suppressHostFaceSync;
+        private bool _suppressFerruleFaceSync;
 
         public bool ContinueRunning { get; private set; }
         public PlacementResult LastResult { get; private set; }
@@ -49,10 +53,14 @@ namespace HT.PrecastModel.UI
             PopulateFamilies();
             ApplySettingsToControls(ConfigStorage.Load());
             _selectedHostFace = ResolveFaceForComboIndex(CmbHostFace.SelectedIndex);
-            UpdateRebateToggleUi();
+            PopulateFerruleFaces();
+            _selectedFerruleFace = _wallPreviewContext.FindDefaultFerruleFace(_selectedHostFace);
+            SyncFerruleFaceComboSelection();
+            UpdateFerruleFaceBanner();
             UpdateWallSummaryBanner();
             WirePreviewEvents();
             Real3DPreview.HostFacePicked += OnHostFacePickedOn3D;
+            Real3DPreview.FerruleFacePicked += OnFerruleFacePickedOn3D;
 
             _isInitializing = false;
             Loaded += (_, __) => RedrawPreview();
@@ -234,12 +242,13 @@ namespace HT.PrecastModel.UI
             {
                 ChkGrout, ChkVoid, ChkTopLifter, ChkEdgeLifter, ChkFerrule, ChkBracing,
                 ChkGroutEqual, ChkVoidEqual, ChkTopLifterCustom, ChkEdgeLifterCustom,
-                ChkBracingCustom, ChkBracingHeightCustom, ChkSnapFerruleToRebate
+                ChkBracingCustom, ChkBracingHeightCustom
             };
             foreach (CheckBox cb in checkBoxes)
                 cb.Click += (_, __) => RedrawPreview();
 
             CmbHostFace.SelectionChanged += (_, __) => OnHostFaceComboChanged();
+            CmbFerruleFace.SelectionChanged += (_, __) => OnFerruleFaceComboChanged();
             CmbEdgePosition.SelectionChanged += (_, __) => RedrawPreview();
 
             // Switching any Family type updates the real 3D mesh immediately
@@ -277,32 +286,52 @@ namespace HT.PrecastModel.UI
             };
         }
 
-        private SelectableWallFace GetActiveRebateFace()
+        private void PopulateFerruleFaces()
         {
-            return _wallPreviewContext.FindBestRebateFaceForSide(_selectedHostFace)
-                ?? _wallPreviewContext.DetectedRebateFace;
+            var ordered = _wallPreviewContext.SelectableFaces
+                .OrderByDescending(f => f.IsRebateFace)
+                .ThenByDescending(f => f.IsSideFace)
+                .ThenByDescending(f => f.AreaSqFt)
+                .ToList();
+            CmbFerruleFace.ItemsSource = ordered;
         }
 
-        private void UpdateRebateToggleUi()
+        private void SyncFerruleFaceComboSelection()
         {
-            SelectableWallFace rebateFace = GetActiveRebateFace();
-            if (rebateFace != null)
+            _suppressFerruleFaceSync = true;
+            try
             {
-                ChkSnapFerruleToRebate.Content = $"Auto-snap Ferrules → {rebateFace.Label}";
-                ChkSnapFerruleToRebate.Visibility = System.Windows.Visibility.Visible;
+                if (_selectedFerruleFace != null)
+                    CmbFerruleFace.SelectedItem = _selectedFerruleFace;
+                else if (CmbFerruleFace.Items.Count > 0)
+                    CmbFerruleFace.SelectedIndex = 0;
             }
-            else
+            finally
             {
-                ChkSnapFerruleToRebate.Visibility = System.Windows.Visibility.Collapsed;
+                _suppressFerruleFaceSync = false;
             }
+        }
+
+        private void UpdateFerruleFaceBanner()
+        {
+            SelectableWallFace f = _selectedFerruleFace ?? _selectedHostFace;
+            if (f == null)
+            {
+                TxtFerruleFaceInfo.Text = "Chưa có bề mặt Host Ferrule.";
+                return;
+            }
+            double zMidRelMm = (f.CenterZFt - _wallMetrics.BottomZFt) * PrecastCalculator.MmPerFoot;
+            TxtFerruleFaceInfo.Text =
+                $"Face: L = {f.HostLengthMm:0} mm  |  H = {f.FaceHeightMm:0} mm  |  Z_mid = {zMidRelMm:0} mm";
         }
 
         private void UpdateWallSummaryBanner()
         {
             WallMetrics eff = GetEffectiveWallMetrics();
-            string recessInfo = eff.HasRecess
-                ? $"Recess Z = {eff.RecessZMm:0} mm"
-                : $"No Recess (Preview Z = {eff.RecessZMm:0} mm)";
+            SelectableWallFace fFace = _selectedFerruleFace ?? _selectedHostFace;
+            string ferruleInfo = fFace != null
+                ? $"Ferrule Face: L = {fFace.HostLengthMm:0} × H = {fFace.FaceHeightMm:0} mm"
+                : "No Ferrule Face";
 
             if (_wallPreviewContext.IsCurvedWall)
             {
@@ -310,12 +339,12 @@ namespace HT.PrecastModel.UI
                     ? $"R = {_selectedHostFace.CurvedArc.Value.RadiusMm:0} mm"
                     : $"R = {_wallPreviewContext.WallArcRadiusMm:0} mm";
                 TxtWallSummary.Text =
-                    $"Curved Wall ({faceRad}, {_wallPreviewContext.WallArcSweepDeg:0.#}°)  |  Host Arc L = {eff.LengthMm:0} mm  |  H = {eff.HeightMm:0} mm  |  T = {eff.WidthMm:0} mm  |  {recessInfo}";
+                    $"Curved Wall ({faceRad}, {_wallPreviewContext.WallArcSweepDeg:0.#}°)  |  Host Arc L = {eff.LengthMm:0} mm  |  H = {eff.HeightMm:0} mm  |  T = {eff.WidthMm:0} mm  |  {ferruleInfo}";
             }
             else
             {
                 TxtWallSummary.Text =
-                    $"Wall L = {eff.LengthMm:0} mm  |  H = {eff.HeightMm:0} mm  |  T = {eff.WidthMm:0} mm  |  {recessInfo}";
+                    $"Wall L = {eff.LengthMm:0} mm  |  H = {eff.HeightMm:0} mm  |  T = {eff.WidthMm:0} mm  |  {ferruleInfo}";
             }
         }
 
@@ -328,9 +357,39 @@ namespace HT.PrecastModel.UI
             if (idx != (int)HostFaceMode.CustomPickedFace)
                 _selectedHostFace = ResolveFaceForComboIndex(idx);
 
-            UpdateRebateToggleUi();
+            if (!_userPickedFerruleFace)
+            {
+                _selectedFerruleFace = _wallPreviewContext.FindDefaultFerruleFace(_selectedHostFace);
+                SyncFerruleFaceComboSelection();
+            }
+
+            UpdateFerruleFaceBanner();
             UpdateWallSummaryBanner();
             RedrawPreview();
+        }
+
+        private void OnFerruleFaceComboChanged()
+        {
+            if (_isInitializing || _suppressFerruleFaceSync)
+                return;
+
+            if (CmbFerruleFace.SelectedItem is SelectableWallFace picked)
+            {
+                _selectedFerruleFace = picked;
+                _userPickedFerruleFace = true;
+                UpdateFerruleFaceBanner();
+                UpdateWallSummaryBanner();
+                StatusText.Text = $"Ferrule host: {picked.DisplayLabel}";
+                RedrawPreview();
+            }
+        }
+
+        private void BtnPickFerruleFace_Click(object sender, RoutedEventArgs e)
+        {
+            if (PreviewTabs != null)
+                PreviewTabs.SelectedIndex = 0; // Switch to 3D Real Model tab
+            Real3DPreview.StartPickFerruleFace();
+            StatusText.Text = "Click a surface on the 3D wall to assign Ferrule Host Face...";
         }
 
         private void OnHostFacePickedOn3D(SelectableWallFace pickedFace)
@@ -361,9 +420,29 @@ namespace HT.PrecastModel.UI
                 _suppressHostFaceSync = false;
             }
 
-            UpdateRebateToggleUi();
+            if (!_userPickedFerruleFace)
+            {
+                _selectedFerruleFace = _wallPreviewContext.FindDefaultFerruleFace(_selectedHostFace);
+                SyncFerruleFaceComboSelection();
+            }
+
+            UpdateFerruleFaceBanner();
             UpdateWallSummaryBanner();
-            StatusText.Text = $"Host face: {pickedFace.Label}";
+            StatusText.Text = $"Main host face: {pickedFace.DisplayLabel}";
+            RedrawPreview();
+        }
+
+        private void OnFerruleFacePickedOn3D(SelectableWallFace pickedFace)
+        {
+            if (pickedFace == null)
+                return;
+
+            _selectedFerruleFace = pickedFace;
+            _userPickedFerruleFace = true;
+            SyncFerruleFaceComboSelection();
+            UpdateFerruleFaceBanner();
+            UpdateWallSummaryBanner();
+            StatusText.Text = $"Ferrule host face: {pickedFace.DisplayLabel}";
             RedrawPreview();
         }
 
@@ -377,9 +456,27 @@ namespace HT.PrecastModel.UI
                 PrecastSettings settings = ReadSettingsFromControls();
                 WallMetrics effMetrics = GetEffectiveWallMetrics();
                 PlacementPlan plan = PrecastCalculator.ComputePlan(effMetrics, settings);
-                SelectableWallFace rebateFace = GetActiveRebateFace();
-                bool snapRebate = ChkSnapFerruleToRebate.Visibility == System.Windows.Visibility.Visible &&
-                                  ChkSnapFerruleToRebate.IsChecked == true;
+                SelectableWallFace ferruleFace = _selectedFerruleFace ?? _selectedHostFace;
+
+                if (ferruleFace != null)
+                {
+                    double fStart = PrecastSettings.ParseDoubleOrDefault(settings.FerruleStart, 0);
+                    double fEnd = PrecastSettings.ParseDoubleOrDefault(settings.FerruleEnd, 0);
+                    double fSpacing = PrecastSettings.ParseDoubleOrDefault(settings.FerruleSpacing, 0);
+                    double fOffMm = PrecastSettings.ParseDoubleOrDefault(settings.FerruleOffset, 0);
+                    double fSpanMm = ferruleFace.HostLengthMm > 1.0 ? ferruleFace.HostLengthMm : effMetrics.LengthMm;
+                    double fCenterZRelMm = (ferruleFace.CenterZFt - effMetrics.BottomZFt) * PrecastCalculator.MmPerFoot + fOffMm;
+
+                    plan.FerruleFaceStartMm = ferruleFace.FaceStartSMm;
+                    plan.FerruleFaceLengthMm = fSpanMm;
+                    plan.FerruleFaceHeightMm = ferruleFace.FaceHeightMm;
+                    plan.FerruleCenterZMm = fCenterZRelMm;
+                    plan.RecessZMm = fCenterZRelMm;
+                    plan.FerruleXMm = PrecastCalculator
+                        .ComputeFerruleXPositions(fSpanMm, fStart, fEnd, fSpacing)
+                        .Select(x => ferruleFace.FaceStartSMm + x)
+                        .ToList();
+                }
 
                 var state = new Preview3DState
                 {
@@ -387,8 +484,9 @@ namespace HT.PrecastModel.UI
                     Plan = plan,
                     Settings = settings,
                     SelectedHostFace = _selectedHostFace,
-                    RebateHostFace = rebateFace,
-                    SnapFerruleToRebate = snapRebate,
+                    FerruleHostFace = ferruleFace,
+                    RebateHostFace = ferruleFace,
+                    SnapFerruleToRebate = true,
                     GroutSymbol = (CmbGrout.SelectedItem as FamilyItem)?.Symbol,
                     VoidSymbol = (CmbVoid.SelectedItem as FamilyItem)?.Symbol,
                     TopLifterSymbol = (CmbTopLifter.SelectedItem as FamilyItem)?.Symbol,
@@ -474,9 +572,7 @@ namespace HT.PrecastModel.UI
                 return false;
             }
 
-            SelectableWallFace rebateFace = GetActiveRebateFace();
-            bool snapRebate = ChkSnapFerruleToRebate.Visibility == System.Windows.Visibility.Visible &&
-                              ChkSnapFerruleToRebate.IsChecked == true;
+            SelectableWallFace ferruleFace = _selectedFerruleFace ?? _selectedHostFace;
 
             var req = new PlacementRequest
             {
@@ -485,8 +581,9 @@ namespace HT.PrecastModel.UI
                 Settings = settings,
                 WallContext = _wallPreviewContext,
                 SelectedHostFace = _selectedHostFace,
-                RebateHostFace = rebateFace,
-                SnapFerruleToRebate = snapRebate,
+                FerruleHostFace = ferruleFace,
+                RebateHostFace = ferruleFace,
+                SnapFerruleToRebate = true,
                 GroutSymbol = (CmbGrout.SelectedItem as FamilyItem)?.Symbol,
                 VoidSymbol = (CmbVoid.SelectedItem as FamilyItem)?.Symbol,
                 TopLifterSymbol = (CmbTopLifter.SelectedItem as FamilyItem)?.Symbol,

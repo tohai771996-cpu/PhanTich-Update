@@ -137,6 +137,11 @@ namespace HT.PrecastModel.UI
                 OrthoCamera.UpDirection = new Vector3D(0.0, 0.0, 1.0);
             }
 
+            SelectableWallFace fFace = _lastState.FerruleHostFace ?? _lastState.RebateHostFace;
+            double ferruleBandHalfH = (_lastState.Plan.PlaceFerrule && fFace != null && fFace.FaceHeightMm > 5.0 && fFace.FaceHeightMm < 0.92 * _lastState.Plan.WallHeightMm)
+                ? fFace.FaceHeightMm / 2.0
+                : 0.0;
+
             PreviewCanvasRenderer.RenderCadDimensionsOverlay(
                 DimOverlayCanvas,
                 _lastState.Plan,
@@ -148,7 +153,7 @@ namespace HT.PrecastModel.UI
                 showDimensions: ChkShowDims?.IsChecked != false,
                 showCg: ChkShowCg?.IsChecked != false,
                 drawUnrolledCurvedBody: isCurved,
-                rebateBandHalfHeightMm: (_lastState.WallContext?.DetectedRebateFace != null) ? 95.0 : 0.0);
+                rebateBandHalfHeightMm: ferruleBandHalfH);
         }
 
         private void SheetHost_SizeChanged(object sender, SizeChangedEventArgs e)

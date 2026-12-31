@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
@@ -17,6 +18,58 @@ namespace HT.PrecastModel.Commands
 
         public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
         {
+            UIApplication uiApp = commandData?.Application;
+            IntPtr hwnd = uiApp?.MainWindowHandle ?? IntPtr.Zero;
+
+            if (TryDispatchToHotReload(uiApp, hwnd, out Result hotResult))
+                return hotResult;
+
+            return RunReload(uiApp, hwnd);
+        }
+
+        private static bool TryDispatchToHotReload(UIApplication uiApp, IntPtr hwnd, out Result result)
+        {
+            result = Result.Failed;
+            try
+            {
+                string latestTxt = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "HPCE", "HotReload", "HT.PrecastModel", "latest.txt");
+
+                if (!File.Exists(latestTxt))
+                    return false;
+
+                string dllPath = File.ReadAllText(latestTxt, Encoding.UTF8).Trim();
+                if (string.IsNullOrEmpty(dllPath) || !File.Exists(dllPath))
+                    return false;
+
+                string curPath = Assembly.GetExecutingAssembly().Location ?? string.Empty;
+                if (!string.IsNullOrEmpty(curPath))
+                {
+                    if (string.Equals(Path.GetFullPath(curPath), Path.GetFullPath(dllPath), StringComparison.OrdinalIgnoreCase))
+                        return false;
+                    if (File.Exists(curPath) && File.GetLastWriteTimeUtc(dllPath) <= File.GetLastWriteTimeUtc(curPath))
+                        return false;
+                }
+
+                Assembly hotAsm = Assembly.LoadFrom(dllPath);
+                Type cmdType = hotAsm.GetType("HT.PrecastModel.Commands.ReloadCSharpCommand");
+                MethodInfo runMethod = cmdType?.GetMethod("RunReload", BindingFlags.Public | BindingFlags.Static);
+                if (runMethod == null)
+                    return false;
+
+                object ret = runMethod.Invoke(null, new object[] { uiApp, hwnd });
+                result = ret is Result r ? r : Result.Succeeded;
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static Result RunReload(UIApplication uiApp, IntPtr hwnd)
+        {
             string hotDir = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "HPCE", "HotReload", "HT.PrecastModel");
@@ -34,7 +87,7 @@ namespace HT.PrecastModel.Commands
                 return Result.Failed;
             }
 
-            string revitVer = commandData?.Application?.Application?.VersionNumber ?? "2024";
+            string revitVer = uiApp?.Application?.VersionNumber ?? "2024";
             var sw = Stopwatch.StartNew();
 
             var psi = new ProcessStartInfo
@@ -85,7 +138,7 @@ namespace HT.PrecastModel.Commands
             {
                 var errDlg = new TaskDialog("Reload C# — Build Failed")
                 {
-                    MainInstruction = $"Biên dịch thất bại (exit code {exitCode}) sau {sw.Elapsed.TotalSeconds:0.1}s.",
+                    MainInstruction = $"Biên dịch thất bại (exit code {exitCode}) sau {sw.Elapsed.TotalSeconds:0.0}s.",
                     MainContent = "Xem chi tiết lỗi biên dịch ở mục bên dưới.",
                     ExpandedContent = (stdout + "\n" + stderr).Trim(),
                     MainIcon = TaskDialogIcon.TaskDialogIconError
@@ -98,26 +151,66 @@ namespace HT.PrecastModel.Commands
             string latestDll = File.Exists(latestTxt) ? File.ReadAllText(latestTxt, Encoding.UTF8).Trim() : string.Empty;
             string dllName = !string.IsNullOrEmpty(latestDll) ? Path.GetFileName(latestDll) : "(unknown)";
 
-            var okDlg = new TaskDialog("Reload C# — Thành công")
-            {
-                MainInstruction = $"Đã nạp bản build C# mới trong {sw.Elapsed.TotalSeconds:0.1}s!",
-                MainContent = $"Assembly: {dllName}\n\nBạn có muốn mở Precast Model ngay bây giờ không?",
-                CommonButtons = TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No,
-                DefaultButton = TaskDialogResult.Yes
-            };
-
-            if (okDlg.Show() == TaskDialogResult.Yes && !string.IsNullOrEmpty(latestDll) && File.Exists(latestDll))
+            // Load newly built assembly AND dynamically sync any new Ribbon panels/buttons LIVE!
+            Assembly hotAsm = null;
+            var addedButtons = new List<string>();
+            if (!string.IsNullOrEmpty(latestDll) && File.Exists(latestDll))
             {
                 try
                 {
-                    Assembly hotAsm = Assembly.LoadFrom(latestDll);
-                    Type cmdType = hotAsm.GetType("HT.PrecastModel.Commands.PrecastModelCommand");
-                    MethodInfo runMethod = cmdType?.GetMethod("RunInteractive", BindingFlags.Public | BindingFlags.Static);
-                    if (runMethod != null)
+                    hotAsm = Assembly.LoadFrom(latestDll);
+                    Type appType = hotAsm.GetType("HT.PrecastModel.App");
+                    MethodInfo syncMethod = appType?.GetMethod(
+                        "EnsureAllRibbonButtons",
+                        BindingFlags.Public | BindingFlags.Static,
+                        null,
+                        new[] { typeof(UIApplication), typeof(string) },
+                        null);
+                    if (syncMethod != null && uiApp != null)
                     {
-                        UIDocument uidoc = commandData?.Application?.ActiveUIDocument;
-                        IntPtr hwnd = commandData?.Application?.MainWindowHandle ?? IntPtr.Zero;
-                        runMethod.Invoke(null, new object[] { uidoc, hwnd });
+                        if (syncMethod.Invoke(null, new object[] { uiApp, latestDll }) is List<string> newlyAdded)
+                            addedButtons.AddRange(newlyAdded);
+                    }
+                }
+                catch { }
+            }
+
+            string ribbonNote = addedButtons.Count > 0
+                ? $"Đã thêm mới lên Ribbon HT Tool C#: {string.Join(", ", addedButtons)}!"
+                : "Tất cả nút trên Ribbon HT Tool C# đã đồng bộ sang bản mới nhất.";
+
+            var okDlg = new TaskDialog("Reload C# — Thành công")
+            {
+                MainInstruction = $"Đã nạp bản build C# mới trong {sw.Elapsed.TotalSeconds:0.0}s!",
+                MainContent = $"Assembly: {dllName}\n{ribbonNote}\n\nChọn công cụ muốn mở ngay (hoặc đóng để bấm trên Ribbon):",
+                CommonButtons = TaskDialogCommonButtons.Close
+            };
+            okDlg.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, "Mở Precast Model (C# mới nhất)");
+            okDlg.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, "Mở Auto Dim Pro (Interactive 2D CAD Live View)");
+            okDlg.AddCommandLink(TaskDialogCommandLinkId.CommandLink3, "Mở Shop Drawing Pro (3-Tab: Sheet / Auto Dim / Clone 3.0)");
+
+            TaskDialogResult dlgRes = okDlg.Show();
+            if (hotAsm != null && uiApp != null)
+            {
+                try
+                {
+                    if (dlgRes == TaskDialogResult.CommandLink1)
+                    {
+                        Type cmdType = hotAsm.GetType("HT.PrecastModel.Commands.PrecastModelCommand");
+                        MethodInfo runMethod = cmdType?.GetMethod("RunInteractive", BindingFlags.Public | BindingFlags.Static);
+                        runMethod?.Invoke(null, new object[] { uiApp.ActiveUIDocument, hwnd });
+                    }
+                    else if (dlgRes == TaskDialogResult.CommandLink2)
+                    {
+                        Type cmdType = hotAsm.GetType("HT.PrecastModel.Commands.AutoDimProCommand");
+                        MethodInfo runMethod = cmdType?.GetMethod("RunInteractive", BindingFlags.Public | BindingFlags.Static);
+                        runMethod?.Invoke(null, new object[] { uiApp, hwnd });
+                    }
+                    else if (dlgRes == TaskDialogResult.CommandLink3)
+                    {
+                        Type cmdType = hotAsm.GetType("HT.PrecastModel.Commands.ShopDrawingProCommand");
+                        MethodInfo runMethod = cmdType?.GetMethod("RunInteractive", BindingFlags.Public | BindingFlags.Static);
+                        runMethod?.Invoke(null, new object[] { uiApp, hwnd });
                     }
                 }
                 catch (Exception ex)

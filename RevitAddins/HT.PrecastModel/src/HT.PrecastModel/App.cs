@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -11,70 +12,147 @@ namespace HT.PrecastModel
 {
     public sealed class App : IExternalApplication
     {
-        private const string TabName = "HT Tool C#";
-        private const string PanelName = "Precast Model";
+        public const string TabName = "HT Tool C#";
+        private const string PrecastPanelName = "Precast Model";
+        private const string DimPanelName = "Precast Dim";
+        private const string SheetPanelName = "Precast Sheet";
 
         public Result OnStartup(UIControlledApplication application)
         {
             try
             {
-                try
-                {
-                    application.CreateRibbonTab(TabName);
-                }
-                catch
-                {
-                    // Tab may already exist from another HT Tool C# add-in
-                }
-
-                RibbonPanel panel = application.GetRibbonPanels(TabName)
-                    .FirstOrDefault(p => string.Equals(p.Name, PanelName, StringComparison.Ordinal))
-                    ?? application.CreateRibbonPanel(TabName, PanelName);
-
                 string assemblyPath = Assembly.GetExecutingAssembly().Location;
-                var btnData = new PushButtonData(
-                    "HT_PrecastModel_Cmd",
-                    "Precast\nModel",
-                    assemblyPath,
-                    typeof(PrecastModelCommand).FullName)
-                {
-                    ToolTip = "Auto place Grout, Void, Lifters, Ferrules, and Bracings (C# Native Add-in)",
-                    LongDescription = "Automated placement of Precast panel components with live 2D preview and persistent per-user config."
-                };
-
-                ImageSource icon32 = LoadEmbeddedIcon("icon.png", 32);
-                ImageSource icon16 = LoadEmbeddedIcon("icon.png", 16);
-                if (icon32 != null) btnData.LargeImage = icon32;
-                if (icon16 != null) btnData.Image = icon16;
-
-                panel.AddItem(btnData);
-
-                var reloadData = new PushButtonData(
-                    "HT_PrecastModel_Reload",
-                    "Reload\nC#",
-                    assemblyPath,
-                    typeof(ReloadCSharpCommand).FullName)
-                {
-                    ToolTip = "Rebuild & Hot-Reload HT.PrecastModel C# without closing Revit",
-                    LongDescription = "Compiles the latest C#/XAML changes into a fresh Hot-Reload assembly and makes it active immediately."
-                };
-
-                ImageSource rel32 = LoadEmbeddedIcon("reload_icon.png", 32);
-                ImageSource rel16 = LoadEmbeddedIcon("reload_icon.png", 16);
-                if (rel32 != null) reloadData.LargeImage = rel32;
-                if (rel16 != null) reloadData.Image = rel16;
-
-                panel.AddItem(reloadData);
+                EnsureAllRibbonButtons(
+                    tab => application.CreateRibbonTab(tab),
+                    tab => application.GetRibbonPanels(tab),
+                    (tab, panel) => application.CreateRibbonPanel(tab, panel),
+                    assemblyPath);
                 return Result.Succeeded;
             }
             catch (Exception ex)
             {
-                TaskDialog.Show("HT Precast Model — Startup Error", ex.Message);
+                TaskDialog.Show("HT Tool C# — Startup Error", ex.Message);
                 return Result.Failed;
             }
         }
 
         public Result OnShutdown(UIControlledApplication application) => Result.Succeeded;
+
+        /// <summary>
+        /// Dynamically synchronizes all HT Tool C# panels and buttons onto the live Revit Ribbon
+        /// without requiring a Revit restart. Returns names of newly added buttons.
+        /// </summary>
+        public static List<string> EnsureAllRibbonButtons(UIApplication uiApp, string assemblyPath)
+        {
+            if (uiApp == null) return new List<string>();
+            if (string.IsNullOrWhiteSpace(assemblyPath) || !File.Exists(assemblyPath))
+                assemblyPath = Assembly.GetExecutingAssembly().Location;
+
+            return EnsureAllRibbonButtons(
+                tab => uiApp.CreateRibbonTab(tab),
+                tab => uiApp.GetRibbonPanels(tab),
+                (tab, panel) => uiApp.CreateRibbonPanel(tab, panel),
+                assemblyPath);
+        }
+
+        private static List<string> EnsureAllRibbonButtons(
+            Action<string> createTab,
+            Func<string, List<RibbonPanel>> getPanels,
+            Func<string, string, RibbonPanel> createPanel,
+            string assemblyPath)
+        {
+            var addedNames = new List<string>();
+
+            try { createTab(TabName); }
+            catch { /* Tab already exists */ }
+
+            List<RibbonPanel> existingPanels;
+            try { existingPanels = getPanels(TabName) ?? new List<RibbonPanel>(); }
+            catch { existingPanels = new List<RibbonPanel>(); }
+
+            RibbonPanel GetOrCreatePanel(string panelName)
+            {
+                RibbonPanel found = existingPanels.FirstOrDefault(
+                    p => string.Equals(p.Name, panelName, StringComparison.Ordinal));
+                if (found != null) return found;
+                RibbonPanel created = createPanel(TabName, panelName);
+                existingPanels.Add(created);
+                return created;
+            }
+
+            void EnsureButton(RibbonPanel panel, PushButtonData data, string displayLabel)
+            {
+                bool exists = panel.GetItems().Any(
+                    it => string.Equals(it.Name, data.Name, StringComparison.Ordinal));
+                if (exists) return;
+                panel.AddItem(data);
+                addedNames.Add(displayLabel);
+            }
+
+            // 1. Precast Model Panel
+            RibbonPanel precastPanel = GetOrCreatePanel(PrecastPanelName);
+            var precastData = new PushButtonData(
+                "HT_PrecastModel_Cmd",
+                "Precast\nModel",
+                assemblyPath,
+                typeof(PrecastModelCommand).FullName)
+            {
+                ToolTip = "Auto place Grout, Void, Lifters, Ferrules, and Bracings (C# Native Add-in)",
+                LongDescription = "Automated placement of Precast panel components with real 3D/2D preview, 3D face picking, and curved wall support."
+            };
+            AttachIcon(precastData, "icon.png");
+            EnsureButton(precastPanel, precastData, "Precast Model");
+
+            var reloadData = new PushButtonData(
+                "HT_PrecastModel_Reload",
+                "Reload\nC#",
+                assemblyPath,
+                typeof(ReloadCSharpCommand).FullName)
+            {
+                ToolTip = "Rebuild, Sync New Ribbon Tools & Hot-Reload HT Tool C# without closing Revit",
+                LongDescription = "Compiles the latest C#/XAML changes, adds any newly created tools onto the Ribbon live, and activates the latest build immediately."
+            };
+            AttachIcon(reloadData, "reload_icon.png");
+            EnsureButton(precastPanel, reloadData, "Reload C#");
+
+            // 2. Precast Dim Panel (Auto Dim Pro)
+            RibbonPanel dimPanel = GetOrCreatePanel(DimPanelName);
+            var autoDimData = new PushButtonData(
+                "HT_AutoDimPro_Cmd",
+                "Auto Dim\nPro",
+                assemblyPath,
+                typeof(AutoDimProCommand).FullName)
+            {
+                ToolTip = "Auto Dimension Precast Assembly with Interactive 2D CAD Live View (C# Native)",
+                LongDescription = "Modeless C# Auto Dimension tool with 60fps Zoom/Pan 2D CAD Live View, Hover Inspect, Auto-Scan on View Switch, Openings, Diagonal Check, and Spot Elevations."
+            };
+            AttachIcon(autoDimData, "auto_dim_icon.png");
+            EnsureButton(dimPanel, autoDimData, "Auto Dim Pro");
+
+            // 3. Precast Sheet Panel (Shop Drawing Pro — 3-Tab Studio)
+            RibbonPanel sheetPanel = GetOrCreatePanel(SheetPanelName);
+            var shopDrawingData = new PushButtonData(
+                "HT_ShopDrawingPro_Cmd",
+                "Shop Drawing\nPro",
+                assemblyPath,
+                typeof(ShopDrawingProCommand).FullName)
+            {
+                ToolTip = "3-Tab Precast Shop Drawing Studio: Layout & Schedules • Auto Dim • Full Clone 3.0",
+                LongDescription = "Automatically creates Assembly Detail Views (3D wall-frame), Part List & Wall Schedules, Legends, TitleBlock flags, Auto Dim Pro, or Full Clone 3.0 from any Template Sheet."
+            };
+            AttachIcon(shopDrawingData, "shop_drawing_icon.png");
+            EnsureButton(sheetPanel, shopDrawingData, "Shop Drawing Pro");
+
+            return addedNames;
+        }
+
+        private static void AttachIcon(PushButtonData data, string iconFileName)
+        {
+            ImageSource icon32 = LoadEmbeddedIcon(iconFileName, 32);
+            ImageSource icon16 = LoadEmbeddedIcon(iconFileName, 16);
+            if (icon32 != null) data.LargeImage = icon32;
+            if (icon16 != null) data.Image = icon16;
+        }
 
         private static ImageSource LoadEmbeddedIcon(string fileName, int decodePixelWidth)
         {

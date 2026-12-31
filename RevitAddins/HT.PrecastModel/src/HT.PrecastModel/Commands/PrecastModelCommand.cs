@@ -32,11 +32,6 @@ namespace HT.PrecastModel.Commands
             result = Result.Succeeded;
             try
             {
-                string currentAsmName = Assembly.GetExecutingAssembly().GetName().Name ?? string.Empty;
-                // Avoid recursion if we are already executing inside a Hot-Reload assembly
-                if (currentAsmName.Contains(".Hot_"))
-                    return false;
-
                 string latestTxt = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     "HPCE", "HotReload", "HT.PrecastModel", "latest.txt");
@@ -48,9 +43,13 @@ namespace HT.PrecastModel.Commands
                     return false;
 
                 string currentLoc = Assembly.GetExecutingAssembly().Location;
-                if (!string.IsNullOrEmpty(currentLoc) && File.Exists(currentLoc) &&
-                    File.GetLastWriteTimeUtc(hotDll) <= File.GetLastWriteTimeUtc(currentLoc))
-                    return false;
+                if (!string.IsNullOrEmpty(currentLoc))
+                {
+                    if (string.Equals(Path.GetFullPath(currentLoc), Path.GetFullPath(hotDll), StringComparison.OrdinalIgnoreCase))
+                        return false;
+                    if (File.Exists(currentLoc) && File.GetLastWriteTimeUtc(hotDll) <= File.GetLastWriteTimeUtc(currentLoc))
+                        return false;
+                }
 
                 Assembly hotAsm = Assembly.LoadFrom(hotDll);
                 Type cmdType = hotAsm.GetType("HT.PrecastModel.Commands.PrecastModelCommand");
@@ -73,6 +72,14 @@ namespace HT.PrecastModel.Commands
         /// </summary>
         public static Result RunInteractive(UIDocument uidoc, IntPtr revitHandle)
         {
+            // Ensure any newly added tools (e.g. Auto Dim Pro) are synced live onto the Ribbon
+            try
+            {
+                if (uidoc?.Application != null)
+                    App.EnsureAllRibbonButtons(uidoc.Application, Assembly.GetExecutingAssembly().Location);
+            }
+            catch { }
+
             if (uidoc?.Document == null)
             {
                 TaskDialog.Show("Precast Model", "Vui lòng mở một model Revit trước khi chạy công cụ.");
@@ -111,27 +118,9 @@ namespace HT.PrecastModel.Commands
                     continue;
                 }
 
-                Element targetRecess = null;
                 try
                 {
-                    Reference rRecess = uidoc.Selection.PickObject(
-                        ObjectType.Element,
-                        new AnyElementSelectionFilter(),
-                        "Select Recess (Press ESC to skip if no Ferrules)");
-                    targetRecess = doc.GetElement(rRecess.ElementId);
-                }
-                catch (Autodesk.Revit.Exceptions.OperationCanceledException)
-                {
-                    targetRecess = null;
-                }
-                catch
-                {
-                    targetRecess = null;
-                }
-
-                try
-                {
-                    var window = new PrecastModelWindow(uidoc, targetWall, targetRecess);
+                    var window = new PrecastModelWindow(uidoc, targetWall, targetRecess: null);
                     if (revitHandle != IntPtr.Zero)
                     {
                         new WindowInteropHelper(window).Owner = revitHandle;

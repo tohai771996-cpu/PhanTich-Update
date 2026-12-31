@@ -21,14 +21,16 @@ Get-ChildItem $hotDir -Filter "HT.PrecastModel.Hot_*.dll" -ErrorAction SilentlyC
     try { Remove-Item $_.FullName -Force -ErrorAction Stop } catch {}
 }
 
-Write-Host "==> Hot-building $hotName ($Configuration, Revit $RevitVersion)..." -ForegroundColor Cyan
+$tfm = if ($RevitVersion -eq "2024") { "net48" } else { "net8.0-windows" }
+
+Write-Host "==> Hot-building $hotName ($Configuration, Revit $RevitVersion / $tfm)..." -ForegroundColor Cyan
 # --no-incremental forces WPF MarkupCompilePass1 to regenerate *.g.cs Pack URIs with the new $hotName
-dotnet build $csproj -c $Configuration --no-restore --no-incremental -p:RevitVersion=$RevitVersion -p:AssemblyName=$hotName
+dotnet build $csproj -c $Configuration --no-incremental -p:RevitVersion=$RevitVersion -p:AssemblyName=$hotName
 if ($LASTEXITCODE -ne 0) {
     throw "Hot build failed with exit code $LASTEXITCODE"
 }
 
-$builtDll = Join-Path $repoRoot "src\HT.PrecastModel\bin\$Configuration\net48\$hotName.dll"
+$builtDll = Join-Path $repoRoot "src\HT.PrecastModel\bin\$Configuration\$tfm\$hotName.dll"
 if (-not (Test-Path $builtDll)) {
     throw "Built hot DLL not found: $builtDll"
 }

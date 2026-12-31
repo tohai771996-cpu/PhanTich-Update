@@ -14,6 +14,7 @@ namespace HT.PrecastModel.Revit
         public PrecastSettings Settings { get; set; }
         public WallPreviewContext WallContext { get; set; }
         public SelectableWallFace SelectedHostFace { get; set; }
+        public SelectableWallFace FerruleHostFace { get; set; }
         public SelectableWallFace RebateHostFace { get; set; }
         public bool SnapFerruleToRebate { get; set; } = true;
 
@@ -210,16 +211,16 @@ namespace HT.PrecastModel.Revit
                         }
                     }
 
-                    // 5. Ferrules (auto-snaps to Rebate face e.g. F08 when Recess is picked & enabled)
-                    if (plan.PlaceFerrule && req.FerruleSymbol != null && req.TargetRecess != null)
+                    // 5. Ferrules (placed directly from the chosen Ferrule Host Face's exact Length & Center Height!)
+                    if (plan.PlaceFerrule && req.FerruleSymbol != null)
                     {
-                        double? recessCenterZ = ctx.RecessCenterZFt ?? GeometryHelper.GetRecessCenterZ(req.TargetRecess);
-                        if (recessCenterZ.HasValue)
-                        {
-                            SelectableWallFace ferruleFace = (req.SnapFerruleToRebate && req.RebateHostFace?.FaceRef != null)
-                                ? req.RebateHostFace
-                                : activeFace;
+                        SelectableWallFace ferruleFace = req.FerruleHostFace
+                            ?? (req.SnapFerruleToRebate && req.RebateHostFace?.FaceRef != null ? req.RebateHostFace : null)
+                            ?? activeFace;
 
+                        if (ferruleFace?.FaceRef != null)
+                        {
+                            double ferruleCenterZFt = ferruleFace.CenterZFt;
                             double ferruleSpanMm = ferruleFace.HostLengthMm > 1.0
                                 ? ferruleFace.HostLengthMm
                                 : effectiveMetrics.LengthMm;
@@ -231,7 +232,7 @@ namespace HT.PrecastModel.Revit
 
                             foreach (double xMm in ferrulePts)
                             {
-                                var (placePt, _, tan) = ferruleFace.EvaluateAt(xMm, recessCenterZ.Value + offsetFerruleFt, p0, dir);
+                                var (placePt, _, tan) = ferruleFace.EvaluateAt(xMm, ferruleCenterZFt + offsetFerruleFt, p0, dir);
                                 XYZ rdir = ferruleFace.IsSideFace ? XYZ.BasisZ : tan;
                                 FamilyInstance inst = doc.Create.NewFamilyInstance(ferruleFace.FaceRef, placePt, rdir, req.FerruleSymbol);
                                 if (inst != null) placedForAlign.Add((inst, placePt, rdir));

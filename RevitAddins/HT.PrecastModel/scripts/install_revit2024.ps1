@@ -9,13 +9,14 @@ $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoRoot = Split-Path -Parent $scriptDir
 $csproj = Join-Path $repoRoot "src\HT.PrecastModel\HT.PrecastModel.csproj"
 
-Write-Host "==> Building HT.PrecastModel ($Configuration, Revit $RevitVersion)..." -ForegroundColor Cyan
+$tfm = if ($RevitVersion -eq "2024") { "net48" } else { "net8.0-windows" }
+Write-Host "==> Building HT.PrecastModel ($Configuration, Revit $RevitVersion / $tfm)..." -ForegroundColor Cyan
 dotnet build $csproj -c $Configuration --no-incremental -p:RevitVersion=$RevitVersion
 if ($LASTEXITCODE -ne 0) {
     throw "Build failed with exit code $LASTEXITCODE"
 }
 
-$outDir = Join-Path $repoRoot "src\HT.PrecastModel\bin\$Configuration\net48"
+$outDir = Join-Path $repoRoot "src\HT.PrecastModel\bin\$Configuration\$tfm"
 $dllSrc = Join-Path $outDir "HT.PrecastModel.dll"
 $addinSrc = Join-Path $repoRoot "src\HT.PrecastModel\HT.PrecastModel.addin"
 
