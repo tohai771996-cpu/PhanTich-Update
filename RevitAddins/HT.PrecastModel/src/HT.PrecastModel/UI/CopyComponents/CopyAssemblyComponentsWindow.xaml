@@ -1,9 +1,10 @@
 <Window x:Class="HT.PrecastModel.UI.CopyComponents.CopyAssemblyComponentsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="HPCE - Copy Assembly Components (3D Precast Cloner — HT Tool C#)"
-        Width="1020" Height="765"
-        MinWidth="900" MinHeight="640"
+        xmlns:local="clr-namespace:HT.PrecastModel.UI.CopyComponents"
+        Title="HPCE - Copy Assembly Components Pro (3D Precast Cloner — HT Tool C#)"
+        Width="1160" Height="860"
+        MinWidth="980" MinHeight="720"
         WindowStartupLocation="CenterScreen"
         Background="#F8FAFC"
         FontFamily="Segoe UI">
@@ -37,43 +38,113 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <Style x:Key="RowFlipToggle" TargetType="ToggleButton">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Height" Value="20"/>
+            <Setter Property="Padding" Value="6,0"/>
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Background" Value="#F1F5F9"/>
+            <Setter Property="Foreground" Value="#64748B"/>
+            <Setter Property="BorderBrush" Value="#CBD5E1"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="3"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#D97706"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#B45309"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="RowMirrorToggle" TargetType="ToggleButton">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Height" Value="20"/>
+            <Setter Property="Padding" Value="6,0"/>
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Background" Value="#F1F5F9"/>
+            <Setter Property="Foreground" Value="#64748B"/>
+            <Setter Property="BorderBrush" Value="#CBD5E1"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="3"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#7C3AED"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#6D28D9"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
-    <Grid Margin="16">
+    <Grid Margin="14">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="265"/>
             <RowDefinition Height="*"/>
-            <RowDefinition Height="150"/>
+            <RowDefinition Height="100"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <!-- HEADER -->
-        <Border Grid.Row="0" Background="#0F172A" CornerRadius="6" Padding="16,12" Margin="0,0,0,12">
+        <Border Grid.Row="0" Background="#0F172A" CornerRadius="6" Padding="14,9" Margin="0,0,0,10">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0">
-                    <TextBlock Text="COPY ASSEMBLY &amp; WALL COMPONENTS (3D PRECAST CLONER)" Foreground="#F8FAFC" FontSize="16" FontWeight="Bold"/>
-                    <TextBlock Text="Sao chép thông minh phụ kiện 3D (Plate, Lifter, Ferrule, Tube, Bracing...) sang Assembly đích hoặc Tường lẻ (Thẳng &amp; Cong)" Foreground="#94A3B8" FontSize="12" Margin="0,3,0,0"/>
+                    <TextBlock Text="COPY ASSEMBLY &amp; WALL COMPONENTS PRO (3D PRECAST CLONER)" Foreground="#F8FAFC" FontSize="15" FontWeight="Bold"/>
+                    <TextBlock Text="Live Preview 2D Nguồn ↔ Đích • Auto Re-Array • Flip / Mirror riêng từng tấm • Lọc NF/FF • Tường Thẳng &amp; Cong • Undo 1 click" Foreground="#94A3B8" FontSize="11.5" Margin="0,2,0,0"/>
                 </StackPanel>
                 <Border Grid.Column="1" Background="#0284C7" CornerRadius="4" Padding="10,4" VerticalAlignment="Center">
-                    <TextBlock Text="HPCE Precast C#" Foreground="White" FontWeight="SemiBold" FontSize="11"/>
+                    <TextBlock Text="HPCE Precast C# Pro" Foreground="White" FontWeight="SemiBold" FontSize="11"/>
                 </Border>
             </Grid>
         </Border>
 
-        <!-- MAIN 2-COLUMN CONTENT -->
-        <Grid Grid.Row="1" Margin="0,0,0,12">
+        <!-- DUAL CAD LIVE PREVIEW -->
+        <local:CopyComponentsPreviewCanvas x:Name="preview_canvas" Grid.Row="1" Margin="0,0,0,10"/>
+
+        <!-- MAIN 2-COLUMN WORKSPACE -->
+        <Grid Grid.Row="2" Margin="0,0,0,10">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1.05*"/>
-                <ColumnDefinition Width="14"/>
-                <ColumnDefinition Width="1.05*"/>
+                <ColumnDefinition Width="1.0*"/>
+                <ColumnDefinition Width="12"/>
+                <ColumnDefinition Width="1.12*"/>
             </Grid.ColumnDefinitions>
 
-            <!-- LEFT COLUMN: SOURCE ASSEMBLY/WALL & COMPONENT CHECKLIST & OPTIONS -->
-            <Border Grid.Column="0" Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Padding="12">
+            <!-- LEFT COLUMN: SOURCE & COMPONENTS & 3D ENGINE OPTIONS -->
+            <Border Grid.Column="0" Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Padding="11">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -84,29 +155,29 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <TextBlock Grid.Row="0" Text="1. CHỌN ASSEMBLY / TƯỜNG NGUỒN (SOURCE)" FontWeight="Bold" Foreground="#0F172A" FontSize="13" Margin="0,0,0,8"/>
+                    <TextBlock Grid.Row="0" Text="1. ASSEMBLY / TƯỜNG NGUỒN (SOURCE)" FontWeight="Bold" Foreground="#0F172A" FontSize="12.5" Margin="0,0,0,6"/>
 
-                    <!-- Source Filter + Combo + Pick Button -->
+                    <!-- Source Filter + Combo + Pick -->
                     <Grid Grid.Row="1" Margin="0,0,0,6">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="120"/>
+                            <ColumnDefinition Width="110"/>
                             <ColumnDefinition Width="6"/>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="6"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBox x:Name="txt_search_src" Grid.Column="0" Height="28" VerticalContentAlignment="Center" Padding="6,0" ToolTip="Lọc nhanh tên Assembly/Tường nguồn" BorderBrush="#CBD5E1"/>
-                        <ComboBox x:Name="cmb_source" Grid.Column="2" Height="28" VerticalContentAlignment="Center" DisplayMemberPath="DisplayName"/>
-                        <Button x:Name="btn_pick_source" Grid.Column="4" Content="Pick Nguồn" Height="28" Padding="10,0" Background="#0284C7" Foreground="White" FontWeight="SemiBold" BorderThickness="0"/>
+                        <TextBox x:Name="txt_search_src" Grid.Column="0" Height="27" VerticalContentAlignment="Center" Padding="6,0" ToolTip="Lọc nhanh tên Assembly/Tường nguồn" BorderBrush="#CBD5E1"/>
+                        <ComboBox x:Name="cmb_source" Grid.Column="2" Height="27" VerticalContentAlignment="Center" DisplayMemberPath="DisplayName"/>
+                        <Button x:Name="btn_pick_source" Grid.Column="4" Content="Pick Nguồn" Height="27" Padding="10,0" Background="#0284C7" Foreground="White" FontWeight="SemiBold" BorderThickness="0"/>
                     </Grid>
 
                     <!-- Source Info Banner -->
-                    <Border Grid.Row="2" Background="#F1F5F9" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="4" Padding="8,6" Margin="0,0,0,8">
-                        <TextBlock x:Name="txt_source_info" Text="Chưa chọn Assembly/Tường nguồn." Foreground="#334155" FontSize="11.5" TextWrapping="Wrap"/>
+                    <Border Grid.Row="2" Background="#F1F5F9" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="4" Padding="8,5" Margin="0,0,0,7">
+                        <TextBlock x:Name="txt_source_info" Text="Chưa chọn Assembly/Tường nguồn." Foreground="#334155" FontSize="11" TextWrapping="Wrap"/>
                     </Border>
 
                     <!-- Component Groups Checklist -->
-                    <Grid Grid.Row="3" Margin="0,0,0,8">
+                    <Grid Grid.Row="3" Margin="0,0,0,7">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
@@ -118,50 +189,86 @@
                                 <ColumnDefinition Width="6"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="2. CHỌN LOẠI COMPONENT CẦN COPY:" FontWeight="Bold" Foreground="#0F172A" FontSize="12.5" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="0" Text="2. LOẠI COMPONENT CẦN COPY:" FontWeight="Bold" Foreground="#0F172A" FontSize="12" VerticalAlignment="Center"/>
                             <Button x:Name="btn_comp_all" Grid.Column="1" Content="Chọn hết" Padding="8,2" FontSize="11" Background="#E2E8F0" Foreground="#0F172A" BorderThickness="0"/>
                             <Button x:Name="btn_comp_none" Grid.Column="3" Content="Bỏ chọn" Padding="8,2" FontSize="11" Background="#E2E8F0" Foreground="#0F172A" BorderThickness="0"/>
                         </Grid>
                         <ListBox x:Name="lst_components" Grid.Row="1" BorderBrush="#CBD5E1" BorderThickness="1" Background="#F8FAFC">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
-                                    <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Content="{Binding DisplayName}" Margin="2,3" FontSize="12" Foreground="#0F172A"/>
+                                    <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Content="{Binding DisplayName}" Margin="2,2" FontSize="11.5" Foreground="#0F172A"/>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
                     </Grid>
 
-                    <!-- 3D Coordinate Mapping Mode -->
+                    <!-- 3D Coordinate Mapping Mode + Face Filter + Auto Re-Array -->
                     <Border Grid.Row="4" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="4" Padding="8,6" Margin="0,0,0,6">
                         <StackPanel>
-                            <TextBlock Text="3. CHẾ ĐỘ ÁNH XẠ TỌA ĐỘ 3D (COORDINATE MAPPING):" FontWeight="Bold" Foreground="#0F172A" FontSize="12" Margin="0,0,0,4"/>
-                            <RadioButton x:Name="rb_mode_9zone" Content="Smart 9-Zone (Mặc định: Neo khoảng cách mép biên 25%, giữ tâm)" IsChecked="True" FontSize="11.5" Margin="0,2"/>
-                            <RadioButton x:Name="rb_mode_center" Content="Center-Relative (Giữ nguyên tọa độ tương đối từ Tâm tấm)" IsChecked="False" FontSize="11.5" Margin="0,2"/>
-                            <RadioButton x:Name="rb_mode_origin" Content="Bottom-Left Origin (Giữ nguyên khoảng cách từ Gốc Trái-Dưới)" IsChecked="False" FontSize="11.5" Margin="0,2"/>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Options Checkboxes -->
-                    <Border Grid.Row="5" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="4" Padding="8,6">
-                        <StackPanel>
-                            <CheckBox x:Name="chk_add_to_asm" Content="Tự động gộp vào Assembly đích (nếu Đích đã là Assembly)" IsChecked="True" FontSize="11.5" Margin="0,2" FontWeight="SemiBold"/>
-                            <CheckBox x:Name="chk_copy_params" Content="Sao chép toàn bộ Instance Parameters (Chiều dài, Mark, Comments...)" IsChecked="True" FontSize="11.5" Margin="0,2"/>
-                            <Grid Margin="0,2,0,0">
+                            <TextBlock Text="3. ÁNH XẠ 3D, LỌC MẶT &amp; AUTO RE-ARRAY:" FontWeight="Bold" Foreground="#0F172A" FontSize="11.5" Margin="0,0,0,4"/>
+                            <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <CheckBox x:Name="chk_skip_dup" Grid.Column="0" Content="Bỏ qua nếu trùng vị trí (&lt; 25mm)" IsChecked="True" FontSize="11.5"/>
-                                <CheckBox x:Name="chk_overwrite_dup" Grid.Column="1" Content="Ghi đè (Xóa cũ) nếu trùng" IsChecked="False" FontSize="11.5"/>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <RadioButton x:Name="rb_mode_9zone" Grid.Row="0" Grid.Column="0" Content="Smart 9-Zone (Neo biên 25%)" IsChecked="True" FontSize="11.5" Margin="0,1,4,2"/>
+                                <RadioButton x:Name="rb_mode_proportional" Grid.Row="0" Grid.Column="1" Content="Proportional (Tỷ lệ %)" IsChecked="False" FontSize="11.5" Margin="0,1,0,2"/>
+                                <RadioButton x:Name="rb_mode_center" Grid.Row="1" Grid.Column="0" Content="Center-Relative (Từ tâm)" IsChecked="False" FontSize="11.5" Margin="0,1,4,2"/>
+                                <RadioButton x:Name="rb_mode_origin" Grid.Row="1" Grid.Column="1" Content="Bottom-Left Origin (Gốc)" IsChecked="False" FontSize="11.5" Margin="0,1,0,2"/>
                             </Grid>
-                            <CheckBox x:Name="chk_flip_dir" Content="🔄 Đảo ngược mặt trước/sau Tường đích 180° (Flip Target Orientation)" IsChecked="False" FontSize="11.5" Margin="0,4,0,0" Foreground="#B45309" FontWeight="SemiBold" ToolTip="Tích chọn nếu phụ kiện copy sang Tường/Assembly đích bị ngược mặt trước/sau hoặc ngược trái/phải 180°"/>
+
+                            <Grid Margin="0,5,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="155"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Lọc mặt:" VerticalAlignment="Center" FontSize="11.5" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,6,0"/>
+                                <ComboBox x:Name="cmb_face_filter" Grid.Column="1" Height="24" FontSize="11" VerticalContentAlignment="Center">
+                                    <ComboBoxItem Content="Tất cả (NF + FF)" Tag="All" IsSelected="True"/>
+                                    <ComboBoxItem Content="Chỉ mặt NF (Trước)" Tag="NearFaceOnly"/>
+                                    <ComboBoxItem Content="Chỉ mặt FF (Sau)" Tag="FarFaceOnly"/>
+                                </ComboBox>
+                                <CheckBox x:Name="chk_auto_rearray"
+                                          Grid.Column="3"
+                                          Content="Auto Re-Array (Rải lại mảng đều)"
+                                          IsChecked="True"
+                                          VerticalAlignment="Center"
+                                          FontSize="11.5"
+                                          FontWeight="SemiBold"
+                                          Foreground="#047857"
+                                          ToolTip="Tự nhận diện hàng phụ kiện rải đều (>=3 cái, vd Ferrule @400, Grout/Void @600) và tính lại số lượng theo chiều dài tấm Đích khi |ΔL| > 80mm"/>
+                            </Grid>
                         </StackPanel>
+                    </Border>
+
+                    <!-- Execution Flags -->
+                    <Border Grid.Row="5" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="4" Padding="8,5">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <CheckBox x:Name="chk_add_to_asm" Grid.Row="0" Grid.Column="0" Content="Tự gộp vào Assembly đích" IsChecked="True" FontSize="11.2" FontWeight="SemiBold" Margin="0,1"/>
+                            <CheckBox x:Name="chk_copy_params" Grid.Row="0" Grid.Column="1" Content="Copy Instance Parameters" IsChecked="True" FontSize="11.2" Margin="0,1"/>
+                            <CheckBox x:Name="chk_skip_dup" Grid.Row="1" Grid.Column="0" Content="Bỏ qua trùng (&lt; 25mm)" IsChecked="True" FontSize="11.2" Margin="0,2,0,0"/>
+                            <CheckBox x:Name="chk_overwrite_dup" Grid.Row="1" Grid.Column="1" Content="Ghi đè (Xóa cũ) nếu trùng" IsChecked="False" FontSize="11.2" Margin="0,2,0,0"/>
+                        </Grid>
                     </Border>
                 </Grid>
             </Border>
 
             <!-- RIGHT COLUMN: TARGET ASSEMBLIES & STANDALONE WALLS -->
-            <Border Grid.Column="2" Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Padding="12">
+            <Border Grid.Column="2" Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Padding="11">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -172,81 +279,128 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <Grid Grid.Row="0" Margin="0,0,0,8">
+                    <!-- Title + Batch Flip/Mirror + Refresh -->
+                    <Grid Grid.Row="0" Margin="0,0,0,6">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="4"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="4"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="4. CHỌN ASSEMBLY HOẶC TƯỜNG LẺ ĐÍCH (TARGETS)" FontWeight="Bold" Foreground="#0F172A" FontSize="13" VerticalAlignment="Center"/>
-                        <Button x:Name="btn_refresh" Grid.Column="1" Content="↻ Làm mới" Height="24" Padding="8,0" FontSize="11" Background="#E0F2FE" Foreground="#0369A1" FontWeight="SemiBold" BorderThickness="0" ToolTip="Quét lại danh sách Assembly &amp; Tường lẻ mới nhất từ Revit"/>
+                        <TextBlock Grid.Column="0" Text="4. CHỌN ĐÍCH (CLICK DÒNG ĐỂ XEM LIVE PREVIEW)" FontWeight="Bold" Foreground="#0F172A" FontSize="12" VerticalAlignment="Center"/>
+                        <Button x:Name="btn_batch_flip" Grid.Column="1" Content="Flip đã chọn" Height="23" Padding="7,0" FontSize="10.5" Background="#FEF3C7" Foreground="#B45309" FontWeight="SemiBold" BorderThickness="0" ToolTip="Bật/tắt Flip 180° cho toàn bộ các Đích đang tích chọn"/>
+                        <Button x:Name="btn_batch_mirror" Grid.Column="3" Content="Mir đã chọn" Height="23" Padding="7,0" FontSize="10.5" Background="#F3E8FF" Foreground="#6D28D9" FontWeight="SemiBold" BorderThickness="0" ToolTip="Bật/tắt Mirror Trái↔Phải cho toàn bộ các Đích đang tích chọn"/>
+                        <Button x:Name="btn_refresh" Grid.Column="5" Content="↻ Làm mới" Height="23" Padding="8,0" FontSize="10.5" Background="#E0F2FE" Foreground="#0369A1" FontWeight="SemiBold" BorderThickness="0"/>
                     </Grid>
 
-                    <!-- Target Search + Pick Button -->
+                    <!-- Search + Pick Button -->
                     <Grid Grid.Row="1" Margin="0,0,0,6">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="6"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBox x:Name="txt_search_dst" Grid.Column="0" Height="28" VerticalContentAlignment="Center" Padding="6,0" ToolTip="Tìm theo tên Assembly, Wall ID, Level, hoặc chữ CONG..." BorderBrush="#CBD5E1"/>
-                        <Button x:Name="btn_pick_targets" Grid.Column="2" Content="Pick Tường / Assembly Đích" Height="28" Padding="10,0" Background="#0284C7" Foreground="White" FontWeight="SemiBold" BorderThickness="0"/>
+                        <TextBox x:Name="txt_search_dst" Grid.Column="0" Height="27" VerticalContentAlignment="Center" Padding="6,0" ToolTip="Tìm theo tên Assembly, Wall ID, Level, hoặc chữ CONG..." BorderBrush="#CBD5E1"/>
+                        <Button x:Name="btn_pick_targets" Grid.Column="2" Content="Pick Đích trên Model" Height="27" Padding="10,0" Background="#0284C7" Foreground="White" FontWeight="SemiBold" BorderThickness="0"/>
                     </Grid>
 
-                    <!-- Show Standalone Walls Filter Checkbox -->
-                    <Border Grid.Row="2" Background="#F1F5F9" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="4" Padding="8,5" Margin="0,0,0,6">
+                    <!-- Quick Filter Dropdown + Show Standalone Walls -->
+                    <Border Grid.Row="2" Background="#F1F5F9" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="4" Padding="8,4" Margin="0,0,0,6">
                         <Grid>
                             <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="175"/>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <CheckBox x:Name="chk_show_walls" Grid.Column="0" Content="Hiển thị cả Tường lẻ chưa tạo Assembly (Standalone Walls)" IsChecked="True" FontSize="11.5" FontWeight="SemiBold" Foreground="#0F172A"/>
-                            <CheckBox x:Name="chk_only_picked" Grid.Column="1" Content="Chỉ hiện mục Đã chọn" IsChecked="False" FontSize="11.5" Foreground="#0369A1" Margin="8,0,0,0"/>
+                            <TextBlock Grid.Column="0" Text="Lọc nhanh:" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,6,0"/>
+                            <ComboBox x:Name="cmb_target_filter" Grid.Column="1" Height="23" FontSize="11" VerticalContentAlignment="Center">
+                                <ComboBoxItem Content="Tất cả" Tag="All" IsSelected="True"/>
+                                <ComboBoxItem Content="Chưa có phụ kiện (0 comps)" Tag="Empty"/>
+                                <ComboBoxItem Content="Cùng chiều cao H (±50mm)" Tag="SameHeight"/>
+                                <ComboBoxItem Content="Chỉ tường cong (Curved)" Tag="Curved"/>
+                                <ComboBoxItem Content="Chỉ mục đã chọn" Tag="Selected"/>
+                            </ComboBox>
+                            <CheckBox x:Name="chk_show_walls" Grid.Column="3" Content="Hiện Tường lẻ" IsChecked="True" FontSize="11" FontWeight="SemiBold" Foreground="#0F172A" VerticalAlignment="Center"/>
                         </Grid>
                     </Border>
 
-                    <!-- Target Filter Buttons -->
-                    <Grid Grid.Row="3" Margin="0,0,0,6">
+                    <!-- Target Count & Select All/None -->
+                    <Grid Grid.Row="3" Margin="0,0,0,5">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="6"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock x:Name="txt_dst_count" Grid.Column="0" Text="Đã chọn: 0 Đích (0 Assembly, 0 Tường lẻ)" Foreground="#0369A1" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center"/>
-                        <Button x:Name="btn_dst_all" Grid.Column="1" Content="Chọn tất cả đang lọc" Padding="8,2" FontSize="11" Background="#E2E8F0" Foreground="#0F172A" BorderThickness="0"/>
-                        <Button x:Name="btn_dst_none" Grid.Column="3" Content="Bỏ chọn hết" Padding="8,2" FontSize="11" Background="#E2E8F0" Foreground="#0F172A" BorderThickness="0"/>
+                        <TextBlock x:Name="txt_dst_count" Grid.Column="0" Text="Đã chọn: 0 Đích (0 Assembly, 0 Tường lẻ)" Foreground="#0369A1" FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center"/>
+                        <Button x:Name="btn_dst_all" Grid.Column="1" Content="Chọn tất cả đang lọc" Padding="8,2" FontSize="10.5" Background="#E2E8F0" Foreground="#0F172A" BorderThickness="0"/>
+                        <Button x:Name="btn_dst_none" Grid.Column="3" Content="Bỏ chọn hết" Padding="8,2" FontSize="10.5" Background="#E2E8F0" Foreground="#0F172A" BorderThickness="0"/>
                     </Grid>
 
-                    <!-- Target ListBox -->
-                    <ListBox x:Name="lst_targets" Grid.Row="4" BorderBrush="#CBD5E1" BorderThickness="1" Background="#F8FAFC">
+                    <!-- Target ListBox with Inline Flip / Mirror Toggles -->
+                    <ListBox x:Name="lst_targets" Grid.Row="4" BorderBrush="#CBD5E1" BorderThickness="1" Background="#F8FAFC" HorizontalContentAlignment="Stretch">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Content="{Binding DisplayName}" Margin="2,3" FontSize="12" Foreground="#0F172A"/>
+                                <Grid Margin="1,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="4"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <CheckBox Grid.Column="0"
+                                              IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                              VerticalAlignment="Center"
+                                              Margin="0,0,6,0"/>
+                                    <TextBlock Grid.Column="1"
+                                               Text="{Binding DisplayName}"
+                                               VerticalAlignment="Center"
+                                               FontSize="11.5"
+                                               Foreground="#0F172A"
+                                               TextTrimming="CharacterEllipsis"/>
+                                    <ToggleButton Grid.Column="2"
+                                                  Style="{StaticResource RowFlipToggle}"
+                                                  IsChecked="{Binding Flip180, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                  Content="Flip"
+                                                  Margin="6,0,0,0"
+                                                  ToolTip="Đảo mặt 180° (NF↔FF + Trái↔Phải) riêng cho tấm này"/>
+                                    <ToggleButton Grid.Column="4"
+                                                  Style="{StaticResource RowMirrorToggle}"
+                                                  IsChecked="{Binding MirrorLeftRight, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                  Content="Mir"
+                                                  ToolTip="Lật gương Trái↔Phải (giữ nguyên mặt NF/FF) riêng cho tấm này"/>
+                                </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
 
                     <!-- Quick Tip -->
-                    <TextBlock Grid.Row="5" Text="Mẹo: Cửa sổ chạy Modeless — bạn có thể xoay/zoom 3D Revit tự do để kiểm tra hướng mặt trước/sau, hoặc bấm 'Pick Tường / Assembly Đích' để chọn trực tiếp trên 3D/Mặt bằng." Foreground="#64748B" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                    <TextBlock Grid.Row="5" Text="Mẹo: Click vào bất kỳ dòng Đích nào để xem Live Preview 2D ngay phía trên; bật 'Flip' hoặc 'Mir' trên từng dòng để tinh chỉnh hướng riêng." Foreground="#64748B" FontSize="10.5" TextWrapping="Wrap" Margin="0,5,0,0"/>
                 </Grid>
             </Border>
         </Grid>
 
         <!-- EXECUTION LOG -->
-        <Border Grid.Row="2" Background="#0F172A" CornerRadius="6" Padding="10" Margin="0,0,0,12">
+        <Border Grid.Row="3" Background="#0F172A" CornerRadius="6" Padding="8,6" Margin="0,0,0,10">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
-                <TextBlock Grid.Row="0" Text="NHẬT KÝ THỰC THI (EXECUTION LOG):" Foreground="#38BDF8" FontWeight="Bold" FontSize="11.5" Margin="0,0,0,4"/>
-                <TextBox x:Name="txt_log" Grid.Row="1" Background="#0F172A" Foreground="#E2E8F0" BorderThickness="0" FontFamily="Consolas" FontSize="11.5" IsReadOnly="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="0" Text="NHẬT KÝ THỰC THI (EXECUTION LOG):" Foreground="#38BDF8" FontWeight="Bold" FontSize="11" Margin="0,0,0,2"/>
+                <TextBox x:Name="txt_log" Grid.Row="1" Background="#0F172A" Foreground="#E2E8F0" BorderThickness="0" FontFamily="Consolas" FontSize="11" IsReadOnly="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="Wrap"/>
             </Grid>
         </Border>
 
         <!-- FOOTER BUTTONS -->
-        <Grid Grid.Row="3">
+        <Grid Grid.Row="4">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="8"/>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
@@ -254,8 +408,9 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <Button x:Name="btn_open_log" Grid.Column="0" Content="Mở File Log" Height="34" Padding="14,0" Background="#E2E8F0" Foreground="#0F172A" FontWeight="SemiBold" BorderThickness="0"/>
-            <Button x:Name="btn_close" Grid.Column="2" Content="Đóng (Close)" Height="34" Padding="18,0" Background="#CBD5E1" Foreground="#0F172A" FontWeight="SemiBold" BorderThickness="0"/>
-            <Button x:Name="btn_run" Grid.Column="4" Content="CHẠY SAO CHÉP (RUN COPY)" Height="34" Padding="24,0" Background="#16A34A" Foreground="White" FontWeight="Bold" FontSize="13" BorderThickness="0"/>
+            <Button x:Name="btn_undo_last" Grid.Column="2" Content="↶ Undo lần chạy vừa rồi" Height="34" Padding="14,0" Background="#FEF2F2" Foreground="#B91C1C" BorderBrush="#FCA5A5" BorderThickness="1" FontWeight="SemiBold" IsEnabled="False" ToolTip="Xóa toàn bộ phụ kiện mới tạo và gỡ khỏi Assembly ở lượt Copy gần nhất"/>
+            <Button x:Name="btn_close" Grid.Column="4" Content="Đóng (Close)" Height="34" Padding="18,0" Background="#CBD5E1" Foreground="#0F172A" FontWeight="SemiBold" BorderThickness="0"/>
+            <Button x:Name="btn_run" Grid.Column="6" Content="CHẠY SAO CHÉP (RUN COPY)" Height="34" Padding="24,0" Background="#16A34A" Foreground="White" FontWeight="Bold" FontSize="13" BorderThickness="0"/>
         </Grid>
     </Grid>
 </Window>

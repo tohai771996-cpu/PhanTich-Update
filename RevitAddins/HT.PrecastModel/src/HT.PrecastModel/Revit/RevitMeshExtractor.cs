@@ -13,6 +13,7 @@ namespace HT.PrecastModel.Revit
         Void,
         TopLifter,
         EdgeLifter,
+        FaceLifter,
         Ferrule,
         Bracing
     }
@@ -983,6 +984,7 @@ namespace HT.PrecastModel.Revit
                 PrecastComponentKind.Void => new RgbColor(37, 99, 235),
                 PrecastComponentKind.TopLifter => new RgbColor(202, 138, 4),
                 PrecastComponentKind.EdgeLifter => new RgbColor(22, 163, 74),
+                PrecastComponentKind.FaceLifter => new RgbColor(234, 88, 12),
                 PrecastComponentKind.Ferrule => new RgbColor(13, 148, 136),
                 PrecastComponentKind.Bracing => new RgbColor(126, 34, 206),
                 _ => new RgbColor(100, 116, 139)
@@ -1017,6 +1019,10 @@ namespace HT.PrecastModel.Revit
                 case PrecastComponentKind.EdgeLifter:
                     AppendBox(part, 0.0, 0.09, -0.055, 0.055, -halfT - 0.035, -halfT + 0.035);
                     AppendBox(part, 0.09, 0.34, -0.025, 0.025, -halfT - 0.012, -halfT + 0.012);
+                    break;
+                case PrecastComponentKind.FaceLifter:
+                    AppendCylinderAlongZ(part, 0.0, 0.0, -0.07, 0.008, 0.055, 14);
+                    AppendBox(part, -0.02, 0.02, -0.09, 0.09, -0.10, -0.02);
                     break;
                 case PrecastComponentKind.Ferrule:
                     AppendCylinderAlongZ(part, 0.0, 0.0, -0.14, 0.005, 0.016, 10);

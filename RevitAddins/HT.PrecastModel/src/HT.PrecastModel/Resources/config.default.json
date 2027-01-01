@@ -41,5 +41,14 @@
     "edge_custom_dist": "1000", 
     "chk_grout_equal": true, 
     "chk_void": true, 
-    "brace_custom_dist": "600"
+    "brace_custom_dist": "600",
+    "chk_face_lifter": false,
+    "face_lifter_fs": "",
+    "chk_face_custom_x": false,
+    "face_custom_qty_x": "2",
+    "face_custom_dist_x": "900",
+    "chk_face_custom_z": false,
+    "face_custom_qty_z": "2",
+    "face_custom_dist_z": "700",
+    "face_offset_z": "0"
 }

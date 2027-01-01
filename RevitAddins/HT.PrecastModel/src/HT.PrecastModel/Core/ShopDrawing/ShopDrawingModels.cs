@@ -393,6 +393,13 @@ namespace HT.PrecastModel.Core.ShopDrawing
         public string Label { get; set; } = string.Empty;
     }
 
+    public enum WallGeometryKind
+    {
+        Straight = 0,
+        Curved = 1,
+        SkewedBent = 2
+    }
+
     /// <summary>
     /// Lightweight, pure-C# elevation geometry snapshot of a target Assembly (zero Revit objects)
     /// used by Tab 1 Live View so users can drag Section A / B directly onto real panel features.
@@ -402,6 +409,18 @@ namespace HT.PrecastModel.Core.ShopDrawing
     {
         public long AssemblyId { get; set; }
         public string AssemblyName { get; set; } = string.Empty;
+        public WallGeometryKind WallKind { get; set; } = WallGeometryKind.Straight;
+        public double CurvedRadiusMm { get; set; }
+        public double CurvedSweepDeg { get; set; }
+        public double BendAngleDeg { get; set; }
+
+        public string WallKindBadge => WallKind switch
+        {
+            WallGeometryKind.Curved => $"CURVED  R={CurvedRadiusMm:0}mm • {CurvedSweepDeg:0.#}°",
+            WallGeometryKind.SkewedBent => $"BENT / SKEWED  {BendAngleDeg:0.#}°",
+            _ => string.Empty
+        };
+
         public double LengthFt { get; set; }
         public double HeightFt { get; set; }
         public double ThicknessFt { get; set; }
@@ -412,6 +431,9 @@ namespace HT.PrecastModel.Core.ShopDrawing
         // Optional inner bevel line X offsets (ft from left=0) when front face is narrower than outer envelope
         public double FrontFaceMinU { get; set; }
         public double FrontFaceMaxU { get; set; }
+
+        // Interior vertical fold-crease lines (ft from left=0) for bent/skewed dual-wing panels
+        public List<double> FoldCreaseUOffsetsFt { get; } = new List<double>();
 
         public List<Box2DFt> Openings { get; } = new List<Box2DFt>();
         public List<Box2DFt> Recesses { get; } = new List<Box2DFt>();

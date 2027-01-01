@@ -73,6 +73,7 @@ namespace HT.PrecastModel.UI
             SetupCombo(CmbVoid, catalog.Void);
             SetupCombo(CmbTopLifter, catalog.TopLifter);
             SetupCombo(CmbEdgeLifter, catalog.EdgeLifter);
+            SetupCombo(CmbFaceLifter, catalog.FaceLifter);
             SetupCombo(CmbFerrule, catalog.Ferrule);
             SetupCombo(CmbBracing, catalog.Bracing);
 
@@ -112,6 +113,7 @@ namespace HT.PrecastModel.UI
             RestoreCombo(CmbVoid, cfg.VoidFamilyName);
             RestoreCombo(CmbTopLifter, cfg.TopLifterFamilyName);
             RestoreCombo(CmbEdgeLifter, cfg.EdgeLifterFamilyName);
+            RestoreCombo(CmbFaceLifter, cfg.FaceLifterFamilyName);
             RestoreCombo(CmbFerrule, cfg.FerruleFamilyName);
             RestoreCombo(CmbBracing, cfg.BracingFamilyName);
 
@@ -119,6 +121,7 @@ namespace HT.PrecastModel.UI
             ChkVoid.IsChecked = cfg.PlaceVoid;
             ChkTopLifter.IsChecked = cfg.PlaceTopLifter;
             ChkEdgeLifter.IsChecked = cfg.PlaceEdgeLifter;
+            ChkFaceLifter.IsChecked = cfg.PlaceFaceLifter;
             ChkFerrule.IsChecked = cfg.PlaceFerrule;
             ChkBracing.IsChecked = cfg.PlaceBracing;
 
@@ -135,6 +138,14 @@ namespace HT.PrecastModel.UI
             TxtEdgeLifterDist.Text = cfg.EdgeLifterCustomDist ?? "1200";
             TxtTopLifterQty.Text = cfg.TopLifterCustomQty ?? "2";
             TxtEdgeLifterQty.Text = cfg.EdgeLifterCustomQty ?? "2";
+
+            ChkFaceLifterCustomX.IsChecked = cfg.FaceLifterCustomX;
+            TxtFaceLifterQtyX.Text = cfg.FaceLifterCustomQtyX ?? "2";
+            TxtFaceLifterDistX.Text = cfg.FaceLifterCustomDistX ?? "900";
+            ChkFaceLifterCustomZ.IsChecked = cfg.FaceLifterCustomZ;
+            TxtFaceLifterQtyZ.Text = cfg.FaceLifterCustomQtyZ ?? "2";
+            TxtFaceLifterDistZ.Text = cfg.FaceLifterCustomDistZ ?? "700";
+            TxtFaceLifterOffsetZ.Text = cfg.FaceLifterOffsetZ ?? "0";
 
             ChkBracingCustom.IsChecked = cfg.BracingCustom;
             ChkBracingHeightCustom.IsChecked = cfg.BracingHeightCustom;
@@ -173,6 +184,7 @@ namespace HT.PrecastModel.UI
                 VoidFamilyName = (CmbVoid.SelectedItem as FamilyItem)?.Name,
                 TopLifterFamilyName = (CmbTopLifter.SelectedItem as FamilyItem)?.Name,
                 EdgeLifterFamilyName = (CmbEdgeLifter.SelectedItem as FamilyItem)?.Name,
+                FaceLifterFamilyName = (CmbFaceLifter.SelectedItem as FamilyItem)?.Name,
                 FerruleFamilyName = (CmbFerrule.SelectedItem as FamilyItem)?.Name,
                 BracingFamilyName = (CmbBracing.SelectedItem as FamilyItem)?.Name,
 
@@ -180,6 +192,7 @@ namespace HT.PrecastModel.UI
                 PlaceVoid = ChkVoid.IsChecked == true,
                 PlaceTopLifter = ChkTopLifter.IsChecked == true,
                 PlaceEdgeLifter = ChkEdgeLifter.IsChecked == true,
+                PlaceFaceLifter = ChkFaceLifter.IsChecked == true,
                 PlaceFerrule = ChkFerrule.IsChecked == true,
                 PlaceBracing = ChkBracing.IsChecked == true,
 
@@ -196,6 +209,14 @@ namespace HT.PrecastModel.UI
                 EdgeLifterCustomDist = TxtEdgeLifterDist.Text,
                 TopLifterCustomQty = TxtTopLifterQty.Text,
                 EdgeLifterCustomQty = TxtEdgeLifterQty.Text,
+
+                FaceLifterCustomX = ChkFaceLifterCustomX.IsChecked == true,
+                FaceLifterCustomQtyX = TxtFaceLifterQtyX.Text,
+                FaceLifterCustomDistX = TxtFaceLifterDistX.Text,
+                FaceLifterCustomZ = ChkFaceLifterCustomZ.IsChecked == true,
+                FaceLifterCustomQtyZ = TxtFaceLifterQtyZ.Text,
+                FaceLifterCustomDistZ = TxtFaceLifterDistZ.Text,
+                FaceLifterOffsetZ = TxtFaceLifterOffsetZ.Text,
 
                 BracingCustom = ChkBracingCustom.IsChecked == true,
                 BracingHeightCustom = ChkBracingHeightCustom.IsChecked == true,
@@ -232,6 +253,7 @@ namespace HT.PrecastModel.UI
                 TxtGroutQty, TxtGroutSpacing, TxtGroutEdgeL, TxtGroutEdgeR,
                 TxtVoidQty, TxtVoidSpacing, TxtVoidEdgeL, TxtVoidEdgeR,
                 TxtTopLifterDist, TxtEdgeLifterDist, TxtTopLifterQty, TxtEdgeLifterQty,
+                TxtFaceLifterOffsetZ, TxtFaceLifterQtyX, TxtFaceLifterDistX, TxtFaceLifterQtyZ, TxtFaceLifterDistZ,
                 TxtFerruleStart, TxtFerruleEnd, TxtFerruleSpacing,
                 TxtPropParam, TxtBracingQty, TxtBracingDist, TxtBracingHeight
             };
@@ -240,8 +262,9 @@ namespace HT.PrecastModel.UI
 
             CheckBox[] checkBoxes =
             {
-                ChkGrout, ChkVoid, ChkTopLifter, ChkEdgeLifter, ChkFerrule, ChkBracing,
+                ChkGrout, ChkVoid, ChkTopLifter, ChkEdgeLifter, ChkFaceLifter, ChkFerrule, ChkBracing,
                 ChkGroutEqual, ChkVoidEqual, ChkTopLifterCustom, ChkEdgeLifterCustom,
+                ChkFaceLifterCustomX, ChkFaceLifterCustomZ,
                 ChkBracingCustom, ChkBracingHeightCustom
             };
             foreach (CheckBox cb in checkBoxes)
@@ -252,7 +275,7 @@ namespace HT.PrecastModel.UI
             CmbEdgePosition.SelectionChanged += (_, __) => RedrawPreview();
 
             // Switching any Family type updates the real 3D mesh immediately
-            WpfComboBox[] familyCombos = { CmbGrout, CmbVoid, CmbTopLifter, CmbEdgeLifter, CmbFerrule, CmbBracing };
+            WpfComboBox[] familyCombos = { CmbGrout, CmbVoid, CmbTopLifter, CmbEdgeLifter, CmbFaceLifter, CmbFerrule, CmbBracing };
             foreach (WpfComboBox cmb in familyCombos)
                 cmb.SelectionChanged += (_, __) => RedrawPreview();
         }
@@ -491,6 +514,7 @@ namespace HT.PrecastModel.UI
                     VoidSymbol = (CmbVoid.SelectedItem as FamilyItem)?.Symbol,
                     TopLifterSymbol = (CmbTopLifter.SelectedItem as FamilyItem)?.Symbol,
                     EdgeLifterSymbol = (CmbEdgeLifter.SelectedItem as FamilyItem)?.Symbol,
+                    FaceLifterSymbol = (CmbFaceLifter.SelectedItem as FamilyItem)?.Symbol,
                     FerruleSymbol = (CmbFerrule.SelectedItem as FamilyItem)?.Symbol,
                     BracingSymbol = (CmbBracing.SelectedItem as FamilyItem)?.Symbol
                 };
@@ -522,6 +546,9 @@ namespace HT.PrecastModel.UI
                 (cfg.PlaceTopLifter && cfg.TopLifterCustom, "Top Lifter Spacing", cfg.TopLifterCustomDist),
                 (cfg.PlaceEdgeLifter, "Edge Lifter Offset Z", cfg.EdgeLifterOffset),
                 (cfg.PlaceEdgeLifter && cfg.EdgeLifterCustom, "Edge Lifter Spacing", cfg.EdgeLifterCustomDist),
+                (cfg.PlaceFaceLifter, "Face Lifter Offset Z", cfg.FaceLifterOffsetZ),
+                (cfg.PlaceFaceLifter && cfg.FaceLifterCustomX, "Face Lifter Space X", cfg.FaceLifterCustomDistX),
+                (cfg.PlaceFaceLifter && cfg.FaceLifterCustomZ, "Face Lifter Space Z", cfg.FaceLifterCustomDistZ),
                 (cfg.PlaceFerrule, "Ferrule Offset Z", cfg.FerruleOffset),
                 (cfg.PlaceFerrule, "Ferrule Start", cfg.FerruleStart),
                 (cfg.PlaceFerrule, "Ferrule End", cfg.FerruleEnd),
@@ -545,6 +572,8 @@ namespace HT.PrecastModel.UI
                 (cfg.PlaceVoid, "Void Qty", cfg.VoidQty),
                 (cfg.PlaceTopLifter && cfg.TopLifterCustom, "Top Lifter Qty", cfg.TopLifterCustomQty),
                 (cfg.PlaceEdgeLifter && cfg.EdgeLifterCustom, "Edge Lifter Qty", cfg.EdgeLifterCustomQty),
+                (cfg.PlaceFaceLifter && cfg.FaceLifterCustomX, "Face Lifter Qty X", cfg.FaceLifterCustomQtyX),
+                (cfg.PlaceFaceLifter && cfg.FaceLifterCustomZ, "Face Lifter Qty Z", cfg.FaceLifterCustomQtyZ),
                 (cfg.PlaceBracing && cfg.BracingCustom, "Bracing Qty", cfg.BracingCustomQty)
             };
 
@@ -588,6 +617,7 @@ namespace HT.PrecastModel.UI
                 VoidSymbol = (CmbVoid.SelectedItem as FamilyItem)?.Symbol,
                 TopLifterSymbol = (CmbTopLifter.SelectedItem as FamilyItem)?.Symbol,
                 EdgeLifterSymbol = (CmbEdgeLifter.SelectedItem as FamilyItem)?.Symbol,
+                FaceLifterSymbol = (CmbFaceLifter.SelectedItem as FamilyItem)?.Symbol,
                 FerruleSymbol = (CmbFerrule.SelectedItem as FamilyItem)?.Symbol,
                 BracingSymbol = (CmbBracing.SelectedItem as FamilyItem)?.Symbol
             };

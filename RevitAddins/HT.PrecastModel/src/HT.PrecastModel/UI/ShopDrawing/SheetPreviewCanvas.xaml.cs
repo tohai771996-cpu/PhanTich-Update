@@ -360,7 +360,8 @@ namespace HT.PrecastModel.UI.ShopDrawing
             }
 
             var p = _assemblyPreview;
-            LblHeader.Text = $"TẤM {p.AssemblyName}   •   {p.LengthMm:0} × {p.HeightMm:0} × {p.ThicknessMm:0} mm";
+            string kindSuffix = string.IsNullOrEmpty(p.WallKindBadge) ? string.Empty : $"   •   [{p.WallKindBadge}]";
+            LblHeader.Text = $"TẤM {p.AssemblyName}   •   {p.LengthMm:0} × {p.HeightMm:0} × {p.ThicknessMm:0} mm{kindSuffix}";
 
             double padL = 78, padR = 76, padT = 38, padB = 38;
             _elevWallL = Math.Max(0.5, p.LengthFt);
@@ -410,6 +411,38 @@ namespace HT.PrecastModel.UI.ShopDrawing
             Canvas.SetLeft(wallRect, _elevOffX);
             Canvas.SetTop(wallRect, _elevOffY);
             DrawCanvas.Children.Add(wallRect);
+
+            // 2b. Bent/Skewed fold-crease vertical dashed lines OR Curved panel subtle vertical contour ribs
+            if (p.WallKind == WallGeometryKind.SkewedBent && p.FoldCreaseUOffsetsFt.Count > 0)
+            {
+                foreach (double cu in p.FoldCreaseUOffsetsFt)
+                {
+                    double cx = _elevOffX + cu * _elevScale;
+                    DrawCanvas.Children.Add(new Line
+                    {
+                        X1 = cx, Y1 = _elevOffY,
+                        X2 = cx, Y2 = _elevOffY + hPx,
+                        Stroke = Hex(_darkBlueprint ? "#38BDF8" : "#0284C7"),
+                        StrokeThickness = 1.4,
+                        StrokeDashArray = new DoubleCollection { 5, 3 }
+                    });
+                }
+            }
+            else if (p.WallKind == WallGeometryKind.Curved)
+            {
+                foreach (double frac in new[] { 0.15, 0.32, 0.68, 0.85 })
+                {
+                    double cx = _elevOffX + frac * wPx;
+                    DrawCanvas.Children.Add(new Line
+                    {
+                        X1 = cx, Y1 = _elevOffY + 2,
+                        X2 = cx, Y2 = _elevOffY + hPx - 2,
+                        Stroke = Hex(_darkBlueprint ? "#334155" : "#CBD5E1"),
+                        StrokeThickness = 0.8,
+                        StrokeDashArray = new DoubleCollection { 3, 4 }
+                    });
+                }
+            }
 
             // 3. Bevel / Chamfer zone with diagonal hatch lines (e.g. L2P024 left bevel)
             if (p.FrontFaceMinU > 0.05)

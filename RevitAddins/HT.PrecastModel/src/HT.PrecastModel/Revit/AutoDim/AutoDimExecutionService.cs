@@ -74,6 +74,10 @@ namespace HT.PrecastModel.Revit.AutoDim
                 return res;
             }
 
+            // Guarded dispatch for Curved (DB.Arc) and Skewed/Bent dual-wing walls — 0% impact on straight walls!
+            if (CurvedAndSkewedAutoDimService.IsCurvedOrSkewedWall(targetWall))
+                return CurvedAndSkewedAutoDimService.ExecuteForView(uidoc, activeView, targetWall, req);
+
             WallBoundaryEdges b = AutoDimReferenceResolver.GetWallBoundaryEdges(targetWall, activeView);
             if (b == null)
             {

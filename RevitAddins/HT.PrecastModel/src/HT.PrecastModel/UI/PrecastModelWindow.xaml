@@ -208,6 +208,51 @@
 
                 <Border Style="{StaticResource SeparatorStyle}" />
 
+                <!-- FACE LIFTER SECTION -->
+                <TextBlock Text="Face Lifter" Style="{StaticResource HeaderStyle}" />
+                <Grid Margin="0,0,0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="92" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="58" />
+                        <ColumnDefinition Width="58" />
+                    </Grid.ColumnDefinitions>
+                    <CheckBox x:Name="ChkFaceLifter" Grid.Column="0" Content="Face Lifter" IsChecked="False" />
+                    <ComboBox x:Name="CmbFaceLifter" Grid.Column="1" Margin="0,0,8,0" DisplayMemberPath="Name" />
+                    <Label Grid.Column="2" Content="Offset Z:" />
+                    <TextBox x:Name="TxtFaceLifterOffsetZ" Grid.Column="3" Text="0" />
+                </Grid>
+                <Grid Margin="0,0,0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="168" />
+                        <ColumnDefinition Width="32" />
+                        <ColumnDefinition Width="44" />
+                        <ColumnDefinition Width="50" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <CheckBox x:Name="ChkFaceLifterCustomX" Grid.Column="0" Content="Custom Cols &amp; Space X:" />
+                    <Label Grid.Column="1" Content="Qty:" />
+                    <TextBox x:Name="TxtFaceLifterQtyX" Grid.Column="2" Text="2" IsEnabled="{Binding IsChecked, ElementName=ChkFaceLifterCustomX}" />
+                    <Label Grid.Column="3" Content="Space:" Padding="6,4,2,4" />
+                    <TextBox x:Name="TxtFaceLifterDistX" Grid.Column="4" Text="900" IsEnabled="{Binding IsChecked, ElementName=ChkFaceLifterCustomX}" />
+                </Grid>
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="168" />
+                        <ColumnDefinition Width="32" />
+                        <ColumnDefinition Width="44" />
+                        <ColumnDefinition Width="50" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <CheckBox x:Name="ChkFaceLifterCustomZ" Grid.Column="0" Content="Custom Rows &amp; Space Z:" />
+                    <Label Grid.Column="1" Content="Qty:" />
+                    <TextBox x:Name="TxtFaceLifterQtyZ" Grid.Column="2" Text="2" IsEnabled="{Binding IsChecked, ElementName=ChkFaceLifterCustomZ}" />
+                    <Label Grid.Column="3" Content="Space:" Padding="6,4,2,4" />
+                    <TextBox x:Name="TxtFaceLifterDistZ" Grid.Column="4" Text="700" IsEnabled="{Binding IsChecked, ElementName=ChkFaceLifterCustomZ}" />
+                </Grid>
+
+                <Border Style="{StaticResource SeparatorStyle}" />
+
                 <!-- FERRULES SECTION -->
                 <TextBlock Text="Ferrules" Style="{StaticResource HeaderStyle}" />
                 <Grid Margin="0,0,0,6">

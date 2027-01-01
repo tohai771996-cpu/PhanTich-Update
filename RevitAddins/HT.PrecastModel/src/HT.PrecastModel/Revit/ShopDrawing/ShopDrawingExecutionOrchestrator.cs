@@ -107,26 +107,37 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                         itemRes.SchedulesCreated = built.SchedulesCreated;
                         itemRes.LegendsPlaced = built.LegendsPlaced;
 
-                        // PHASE 2A (Tab 2): Run Auto Dim Pro C# Engine on PLAN view
+                        // PHASE 2A (Tab 2): Run Auto Dim Pro C# Engine
+                        // - Straight walls: existing AutoDimExecutionService on PLAN (100% untouched)
+                        // - Curved & Skewed/Bent walls: dedicated CurvedAndSkewedAutoDimService across ALL PLAN & SECTION A/B views!
                         if (opts.Mode == ShopDrawingTabMode.SheetAndAutoDim)
                         {
-                            SynthesizedViewPair planPair = built.ViewPairs.FirstOrDefault(p => p.TemplateInfo.Role == ViewRoleKind.PlanAsCast)
-                                ?? built.ViewPairs.FirstOrDefault();
-
-                            if (planPair?.TargetView != null)
+                            var baseDimReq = new AutoDimRunRequest
                             {
-                                var dimReq = new AutoDimRunRequest
+                                Settings = opts.AutoDimSettings ?? AutoDimConfigStorage.Load(),
+                                SelectedDimTypeId = opts.AutoDimStyleId,
+                                OverallDimTypeId = opts.AutoDimOverallStyleId,
+                                RedDimTypeId = opts.AutoDimRedStyleId,
+                                SelectedSpotTopId = opts.AutoDimSpotTopId,
+                                SelectedSpotBottomId = opts.AutoDimSpotBottomId
+                            };
+
+                            if (built.TargetWall != null && CurvedAndSkewedAutoDimService.IsCurvedOrSkewedWall(built.TargetWall))
+                            {
+                                itemRes.AutoDimsCreated = CurvedAndSkewedAutoDimService.ExecuteForSheet(
+                                    uidoc, built.ViewPairs, built.TargetWall, baseDimReq);
+                            }
+                            else
+                            {
+                                SynthesizedViewPair planPair = built.ViewPairs.FirstOrDefault(p => p.TemplateInfo.Role == ViewRoleKind.PlanAsCast)
+                                    ?? built.ViewPairs.FirstOrDefault();
+
+                                if (planPair?.TargetView != null)
                                 {
-                                    Settings = opts.AutoDimSettings ?? AutoDimConfigStorage.Load(),
-                                    TargetViewId = planPair.TargetView.Id.Value,
-                                    SelectedDimTypeId = opts.AutoDimStyleId,
-                                    OverallDimTypeId = opts.AutoDimOverallStyleId,
-                                    RedDimTypeId = opts.AutoDimRedStyleId,
-                                    SelectedSpotTopId = opts.AutoDimSpotTopId,
-                                    SelectedSpotBottomId = opts.AutoDimSpotBottomId
-                                };
-                                AutoDimRunResult dimRes = AutoDimExecutionService.Execute(uidoc, dimReq);
-                                itemRes.AutoDimsCreated = dimRes.CreatedElementIds.Count;
+                                    baseDimReq.TargetViewId = planPair.TargetView.Id.Value;
+                                    AutoDimRunResult dimRes = AutoDimExecutionService.Execute(uidoc, baseDimReq);
+                                    itemRes.AutoDimsCreated = dimRes.CreatedElementIds.Count;
+                                }
                             }
 
                             doc.Regenerate();
@@ -135,12 +146,23 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                         // PHASE 2B (Tab 3): Run Full Clone 3.0 C# Engine across every view pair
                         else if (opts.Mode == ShopDrawingTabMode.FullClone && tmplWall != null && built.TargetWall != null)
                         {
+                            bool useCurvedEngine = CurvedWallCloneService.IsCurvedWall(tmplWall) &&
+                                                   CurvedWallCloneService.IsCurvedWall(built.TargetWall);
+                            bool useSkewedEngine = !useCurvedEngine &&
+                                                   SkewedWallCloneService.IsSkewedOrBentWall(tmplWall) &&
+                                                   SkewedWallCloneService.IsSkewedOrBentWall(built.TargetWall);
                             var cloneWarnings = new List<string>();
                             foreach (SynthesizedViewPair pair in built.ViewPairs)
                             {
                                 if (pair.SourceView == null || pair.TargetView == null) continue;
-                                ViewCloneCounts cc = ShopDrawingCloneService.CloneSingleViewPair(
-                                    doc, pair.SourceView, pair.TargetView, tmplWall, built.TargetWall, opts);
+                                ViewCloneCounts cc = useCurvedEngine
+                                    ? CurvedWallCloneService.CloneCurvedViewPair(
+                                        doc, pair.SourceView, pair.TargetView, tmplWall, built.TargetWall, opts)
+                                    : (useSkewedEngine
+                                        ? SkewedWallCloneService.CloneSkewedViewPair(
+                                            doc, pair.SourceView, pair.TargetView, tmplWall, built.TargetWall, opts)
+                                        : ShopDrawingCloneService.CloneSingleViewPair(
+                                            doc, pair.SourceView, pair.TargetView, tmplWall, built.TargetWall, opts));
                                 itemRes.Cloned2DCount += cc.Cloned2D;
                                 itemRes.ClonedDimsCount += cc.ClonedDims;
                                 itemRes.ClonedTagsCount += cc.ClonedTags;

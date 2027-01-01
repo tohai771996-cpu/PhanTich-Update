@@ -177,7 +177,8 @@ namespace HT.PrecastModel.Core.Services
                 PlaceEdgeLifter = cfg.PlaceEdgeLifter,
                 EdgePosition = cfg.EdgePosition,
                 PlaceFerrule = cfg.PlaceFerrule,
-                PlaceBracing = cfg.PlaceBracing
+                PlaceBracing = cfg.PlaceBracing,
+                PlaceFaceLifter = cfg.PlaceFaceLifter
             };
 
             // 1. Grout Tubes
@@ -237,6 +238,28 @@ namespace HT.PrecastModel.Core.Services
                 : RoundUpToMultiple(wall.LengthMm / 4.0, 100);
             plan.BracingXMm = ComputeSymmetricOffsetsFromCenter(braceQty, braceSpace)
                 .Select(off => wall.LengthMm / 2.0 + off)
+                .ToList();
+
+            // 7. Face Lifters (2D symmetric grid X x Z around CG)
+            int faceQtyX = cfg.FaceLifterCustomX
+                ? PrecastSettings.ParseIntOrDefault(cfg.FaceLifterCustomQtyX, 2)
+                : 2;
+            double faceSpaceX = cfg.FaceLifterCustomX
+                ? PrecastSettings.ParseDoubleOrDefault(cfg.FaceLifterCustomDistX, 0)
+                : RoundUpToMultiple(wall.LengthMm / 4.0, 100);
+            plan.FaceLifterXMm = ComputeSymmetricOffsetsFromCenter(faceQtyX, faceSpaceX)
+                .Select(off => wall.LengthMm / 2.0 + off)
+                .ToList();
+
+            int faceQtyZ = cfg.FaceLifterCustomZ
+                ? PrecastSettings.ParseIntOrDefault(cfg.FaceLifterCustomQtyZ, 2)
+                : 2;
+            double faceSpaceZ = cfg.FaceLifterCustomZ
+                ? PrecastSettings.ParseDoubleOrDefault(cfg.FaceLifterCustomDistZ, 0)
+                : RoundDownToMultiple(wall.HeightMm / 4.0, 100);
+            double faceOffsetZ = PrecastSettings.ParseDoubleOrDefault(cfg.FaceLifterOffsetZ, 0);
+            plan.FaceLifterZMm = ComputeSymmetricOffsetsFromCenter(faceQtyZ, faceSpaceZ)
+                .Select(off => wall.HeightMm / 2.0 + faceOffsetZ + off)
                 .ToList();
 
             return plan;

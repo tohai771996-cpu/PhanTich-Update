@@ -22,6 +22,7 @@ namespace HT.PrecastModel.Revit
         public FamilySymbol VoidSymbol { get; set; }
         public FamilySymbol TopLifterSymbol { get; set; }
         public FamilySymbol EdgeLifterSymbol { get; set; }
+        public FamilySymbol FaceLifterSymbol { get; set; }
         public FamilySymbol FerruleSymbol { get; set; }
         public FamilySymbol BracingSymbol { get; set; }
     }
@@ -34,10 +35,11 @@ namespace HT.PrecastModel.Revit
         public int VoidCount { get; set; }
         public int TopLifterCount { get; set; }
         public int EdgeLifterCount { get; set; }
+        public int FaceLifterCount { get; set; }
         public int FerruleCount { get; set; }
         public int BracingCount { get; set; }
 
-        public int TotalCount => GroutCount + VoidCount + TopLifterCount + EdgeLifterCount + FerruleCount + BracingCount;
+        public int TotalCount => GroutCount + VoidCount + TopLifterCount + EdgeLifterCount + FaceLifterCount + FerruleCount + BracingCount;
 
         public string BuildSummary()
         {
@@ -46,6 +48,7 @@ namespace HT.PrecastModel.Revit
             if (VoidCount > 0) parts.Add($"Void: {VoidCount}");
             if (TopLifterCount > 0) parts.Add($"Top: {TopLifterCount}");
             if (EdgeLifterCount > 0) parts.Add($"Edge: {EdgeLifterCount}");
+            if (FaceLifterCount > 0) parts.Add($"Face: {FaceLifterCount}");
             if (FerruleCount > 0) parts.Add($"Ferrule: {FerruleCount}");
             if (BracingCount > 0) parts.Add($"Bracing: {BracingCount}");
             return parts.Count > 0 ? "Placed — " + string.Join(", ", parts) : "No components placed.";
@@ -123,7 +126,7 @@ namespace HT.PrecastModel.Revit
                     foreach (FamilySymbol fs in new[]
                     {
                         req.GroutSymbol, req.VoidSymbol, req.TopLifterSymbol,
-                        req.EdgeLifterSymbol, req.FerruleSymbol, req.BracingSymbol
+                        req.EdgeLifterSymbol, req.FaceLifterSymbol, req.FerruleSymbol, req.BracingSymbol
                     })
                     {
                         if (fs != null && !fs.IsActive)
@@ -262,6 +265,34 @@ namespace HT.PrecastModel.Revit
                                     GeometryHelper.SetParameterDoubleResilient(inst, cleanParam, propHeightFt);
                                 if (inst != null) placedForAlign.Add((inst, placePt, XYZ.BasisZ));
                                 result.BracingCount++;
+                            }
+                        }
+                    }
+
+                    // 7. Face Lifters (2D grid X x Z on active side face — supports BOTH PlanarFace and CylindricalFace!)
+                    if (plan.PlaceFaceLifter && req.FaceLifterSymbol != null &&
+                        plan.FaceLifterXMm.Count > 0 && plan.FaceLifterZMm.Count > 0)
+                    {
+                        SelectableWallFace faceLifterFace = isSideFace
+                            ? activeFace
+                            : ctx.FindDefaultFaceForMode(HostFaceMode.FrontInteriorFace);
+
+                        if (faceLifterFace?.FaceRef != null)
+                        {
+                            foreach (double zMm in plan.FaceLifterZMm)
+                            {
+                                double targetZ = bottomZ + PrecastCalculator.MmToFt(zMm);
+                                foreach (double xMm in plan.FaceLifterXMm)
+                                {
+                                    var (placePt, nm, tan) = faceLifterFace.EvaluateAt(xMm, targetZ, p0, dir);
+                                    // BasisY = BasisZ x BasisX = +Z upright on BOTH Front & Back faces!
+                                    XYZ uprightDir = XYZ.BasisZ.CrossProduct(nm);
+                                    XYZ rdir = uprightDir.GetLength() > 1e-6 ? uprightDir.Normalize() : tan;
+
+                                    FamilyInstance inst = doc.Create.NewFamilyInstance(faceLifterFace.FaceRef, placePt, rdir, req.FaceLifterSymbol);
+                                    if (inst != null) placedForAlign.Add((inst, placePt, rdir));
+                                    result.FaceLifterCount++;
+                                }
                             }
                         }
                     }

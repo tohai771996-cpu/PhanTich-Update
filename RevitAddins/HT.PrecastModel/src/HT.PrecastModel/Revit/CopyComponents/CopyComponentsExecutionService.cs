@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Structure;
 using Autodesk.Revit.UI;
 using HT.PrecastModel.Core.CopyComponents;
 using HT.PrecastModel.Revit.AssemblyManager;
@@ -10,10 +11,14 @@ namespace HT.PrecastModel.Revit.CopyComponents
 {
     /// <summary>
     /// 4-Tier Hybrid 3D Component Placement Engine (CylindricalFace -> PlanarFace -> EphemeralRefPlane -> CopyTransform)
-    /// with 25 mm duplicate detection, instance parameter copying, AddMemberIds, and Lesson 13 AssemblyType name protection.
+    /// powered by the shared CopyCoordinateMath.BuildPlannedPlacements engine.
+    /// Supports per-target Flip180 / MirrorLeftRight, Proportional, FaceFilter (NF/FF), Auto Re-Array,
+    /// Curved-wall Lesson #27 rotation fix, 2-point LocationCurve components, and 1-click Batch Undo.
     /// </summary>
     public static class CopyComponentsExecutionService
     {
+        private const double CurvedRebateMaxDistFt = 25.0 / CopyCoordinateMath.FeetToMm; // 25 mm tolerance for rebate faces
+
         private static readonly HashSet<long> SkipParamBuiltInIds = new HashSet<long>
         {
             (long)BuiltInParameter.INSTANCE_FREE_HOST_OFFSET_PARAM,
@@ -40,6 +45,20 @@ namespace HT.PrecastModel.Revit.CopyComponents
                 if (!v3.IsTemplate) return v3;
             }
             return av;
+        }
+
+        private static Level GetSafeLevelForHost(Document doc, Element host)
+        {
+            if (host != null && host.LevelId != null && host.LevelId != ElementId.InvalidElementId)
+            {
+                if (doc.GetElement(host.LevelId) is Level lvl)
+                    return lvl;
+            }
+            return new FilteredElementCollector(doc)
+                .OfClass(typeof(Level))
+                .Cast<Level>()
+                .OrderBy(l => l.Elevation)
+                .FirstOrDefault();
         }
 
         private static int CopyInstanceParameters(FamilyInstance srcEl, FamilyInstance dstEl)
@@ -86,29 +105,28 @@ namespace HT.PrecastModel.Revit.CopyComponents
             return copiedCount;
         }
 
-        private static (FamilyInstance NewElement, XYZ TargetPoint, string MethodUsed) PlaceSingleComponent3D(
+        private static XYZ GetElementAnchorPoint(FamilyInstance fi)
+        {
+            if (fi == null || !fi.IsValidObject) return null;
+            if (fi.Location is LocationPoint lp) return lp.Point;
+            if (fi.Location is LocationCurve lc && lc.Curve != null)
+                return (lc.Curve.GetEndPoint(0) + lc.Curve.GetEndPoint(1)) * 0.5;
+            return null;
+        }
+
+        private static (FamilyInstance NewElement, string MethodUsed) PlaceCurveComponent3D(
             Document doc,
             FamilyInstance elSrc,
-            RevitHostFrame fSrc,
+            PlannedPlacementItem planned,
             RevitHostFrame fDst,
-            CoordinateMappingMode mode,
-            bool copyParams,
-            View refView)
+            bool copyParams)
         {
-            if (!(elSrc.Location is LocationPoint lpSrc))
-                return (null, null, "No LocationPoint");
+            XYZ p0 = CopyComponentsFrameService.ToXyz(planned.TargetStartPoint);
+            XYZ p1 = CopyComponentsFrameService.ToXyz(planned.TargetEndPoint);
+            XYZ nDTarget = CopyComponentsFrameService.ToXyz(planned.TargetNormal);
 
-            var (ptDVec, handDVec, nDTargetVec) = CopyCoordinateMath.ComputeTargetPointAndVectors(
-                CopyComponentsFrameService.ToVec3(lpSrc.Point),
-                CopyComponentsFrameService.ToVec3(elSrc.HandOrientation),
-                CopyComponentsFrameService.ToVec3(elSrc.GetTransform().BasisZ),
-                fSrc.Metrics,
-                fDst.Metrics,
-                mode);
-
-            XYZ ptD = CopyComponentsFrameService.ToXyz(ptDVec);
-            XYZ handD = CopyComponentsFrameService.ToXyz(handDVec);
-            XYZ nDTarget = CopyComponentsFrameService.ToXyz(nDTargetVec);
+            if (p0.DistanceTo(p1) <= 0.005)
+                return (null, "DegenerateCurve");
 
             FamilySymbol sym = elSrc.Symbol;
             if (!sym.IsActive)
@@ -118,7 +136,114 @@ namespace HT.PrecastModel.Revit.CopyComponents
             double faceDist = 0.0;
             string methodUsed = string.Empty;
 
-            // Tier 1: CylindricalFace on curved target host (<= 5 mm from surface)
+            // Tier 1/2: PlanarFace line placement
+            if (fDst.PlanarFaces != null && fDst.PlanarFaces.Count > 0)
+            {
+                List<PlanarFace> cands = fDst.PlanarFaces
+                    .Where(f => f.FaceNormal.DotProduct(nDTarget) > 0.98)
+                    .ToList();
+                if (cands.Count > 0)
+                {
+                    XYZ mid = (p0 + p1) * 0.5;
+                    PlanarFace bestFace = cands.OrderBy(f => Math.Abs((mid - f.Origin).DotProduct(f.FaceNormal))).First();
+                    XYZ nF = bestFace.FaceNormal;
+                    double fd0 = (p0 - bestFace.Origin).DotProduct(nF);
+                    double fd1 = (p1 - bestFace.Origin).DotProduct(nF);
+                    if (Math.Abs(fd0 - fd1) <= 0.02)
+                    {
+                        XYZ q0 = p0 - nF * fd0;
+                        XYZ q1 = p1 - nF * fd1;
+                        if (q0.DistanceTo(q1) > 0.005)
+                        {
+                            try
+                            {
+                                Line projLine = Line.CreateBound(q0, q1);
+                                newEl = doc.Create.NewFamilyInstance(bestFace.Reference, projLine, sym);
+                                faceDist = 0.5 * (fd0 + fd1);
+                                methodUsed = "CurvePlanarFace";
+                            }
+                            catch
+                            {
+                                newEl = null;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Tier 3: Level-based line placement
+            if (newEl == null)
+            {
+                try
+                {
+                    Level lvl = GetSafeLevelForHost(doc, fDst.Host);
+                    Line line = Line.CreateBound(p0, p1);
+                    if (lvl != null)
+                    {
+                        newEl = doc.Create.NewFamilyInstance(line, sym, lvl, StructuralType.NonStructural);
+                        methodUsed = "CurveLevelHosted";
+                    }
+                }
+                catch
+                {
+                    newEl = null;
+                }
+            }
+
+            // Tier 4 Fallback: CopyElements + Move
+            if (newEl == null)
+            {
+                ICollection<ElementId> copiedIds = ElementTransformUtils.CopyElements(
+                    doc, new List<ElementId> { elSrc.Id }, XYZ.Zero);
+                ElementId newId = copiedIds.First();
+                newEl = doc.GetElement(newId) as FamilyInstance;
+                XYZ curMid = GetElementAnchorPoint(newEl);
+                XYZ dstMid = (p0 + p1) * 0.5;
+                if (curMid != null)
+                    ElementTransformUtils.MoveElement(doc, newId, dstMid - curMid);
+                methodUsed = "CurveCopyTransform";
+            }
+
+            if (newEl != null)
+            {
+                if (copyParams)
+                    CopyInstanceParameters(elSrc, newEl);
+
+                if (methodUsed == "CurvePlanarFace")
+                {
+                    Parameter pOff = newEl.get_Parameter(BuiltInParameter.INSTANCE_FREE_HOST_OFFSET_PARAM);
+                    if (pOff != null && !pOff.IsReadOnly)
+                        pOff.Set(Math.Abs(faceDist) >= 0.001 ? faceDist : 0.0);
+                }
+            }
+
+            return (newEl, methodUsed);
+        }
+
+        private static (FamilyInstance NewElement, string MethodUsed) PlacePlannedComponent3D(
+            Document doc,
+            FamilyInstance elSrc,
+            PlannedPlacementItem planned,
+            RevitHostFrame fDst,
+            bool copyParams,
+            View refView)
+        {
+            if (planned.IsCurveBased)
+                return PlaceCurveComponent3D(doc, elSrc, planned, fDst, copyParams);
+
+            XYZ ptD = CopyComponentsFrameService.ToXyz(planned.TargetPoint);
+            XYZ handD = CopyComponentsFrameService.ToXyz(planned.TargetHand);
+            XYZ nDTarget = CopyComponentsFrameService.ToXyz(planned.TargetNormal);
+
+            FamilySymbol sym = elSrc.Symbol;
+            if (!sym.IsActive)
+                sym.Activate();
+
+            FamilyInstance newEl = null;
+            double faceDist = 0.0;
+            string methodUsed = string.Empty;
+
+            // Tier 1: CylindricalFace on curved target host (<= 25 mm for curved wall + rebates, Lesson #27 rotation fix)
             if (fDst.CylindricalFaces != null && fDst.CylindricalFaces.Count > 0)
             {
                 CylindricalFace bestCf = null;
@@ -131,7 +256,7 @@ namespace HT.PrecastModel.Revit.CopyComponents
                     IntersectionResult ir = cf.Project(ptD);
                     if (ir == null) continue;
                     XYZ nCf = cf.ComputeNormal(ir.UVPoint).Normalize();
-                    if (nCf.DotProduct(nDTarget) > 0.985 && ir.Distance < bestDist)
+                    if (nCf.DotProduct(nDTarget) > 0.98 && ir.Distance < bestDist)
                     {
                         bestDist = ir.Distance;
                         bestCf = cf;
@@ -140,24 +265,33 @@ namespace HT.PrecastModel.Revit.CopyComponents
                     }
                 }
 
-                if (bestCf != null && bestDist <= 0.016)
+                if (bestCf != null && bestDist <= CurvedRebateMaxDistFt)
                 {
                     try
                     {
-                        newEl = doc.Create.NewFamilyInstance(bestCf.Reference, bestProj, handD, sym);
+                        XYZ handTan = handD - bestNorm * handD.DotProduct(bestNorm);
+                        XYZ placeDir = handTan.GetLength() > 1e-4 ? handTan.Normalize() : handD;
+
+                        newEl = doc.Create.NewFamilyInstance(bestCf.Reference, bestProj, placeDir, sym);
                         doc.Regenerate();
 
-                        XYZ curHand = newEl.HandOrientation;
-                        double dotH = Math.Max(-1.0, Math.Min(1.0, curHand.DotProduct(handD)));
-                        if (dotH < 0.9999)
+                        // Lesson #27: Measure actual GetTotalTransform().BasisX & signed atan2 around BasisZ
+                        Transform tr = newEl.GetTotalTransform();
+                        XYZ bz = tr.BasisZ.Normalize();
+                        XYZ bx = tr.BasisX.Normalize();
+                        XYZ targetDir = handD - bz * handD.DotProduct(bz);
+                        if (targetDir.GetLength() > 1e-4)
                         {
-                            XYZ crossH = curHand.CrossProduct(handD);
-                            double ang = Math.Acos(dotH);
-                            if (crossH.DotProduct(bestNorm) < 0)
-                                ang = -ang;
-                            Line axis = Line.CreateUnbound(bestProj, bestNorm);
-                            ElementTransformUtils.RotateElement(doc, newEl.Id, axis, ang);
-                            doc.Regenerate();
+                            targetDir = targetDir.Normalize();
+                            double cosA = bx.DotProduct(targetDir);
+                            double sinA = bx.CrossProduct(targetDir).DotProduct(bz);
+                            double ang = Math.Atan2(sinA, cosA);
+                            if (Math.Abs(ang) > 1e-4)
+                            {
+                                Line axis = Line.CreateUnbound(tr.Origin, bz);
+                                ElementTransformUtils.RotateElement(doc, newEl.Id, axis, ang);
+                                doc.Regenerate();
+                            }
                         }
 
                         faceDist = (ptD - bestProj).DotProduct(bestNorm);
@@ -182,12 +316,14 @@ namespace HT.PrecastModel.Revit.CopyComponents
                     PlanarFace bestFace = cands.OrderBy(f => Math.Abs((ptD - f.Origin).DotProduct(f.FaceNormal))).First();
                     XYZ nF = bestFace.FaceNormal;
                     double fd = (ptD - bestFace.Origin).DotProduct(nF);
-                    if (!fDst.Metrics.IsCurved || Math.Abs(fd) <= 0.016)
+                    if (!fDst.Metrics.IsCurved || Math.Abs(fd) <= CurvedRebateMaxDistFt)
                     {
                         XYZ ptProj = ptD - nF * fd;
+                        XYZ handTan = handD - nF * handD.DotProduct(nF);
+                        XYZ placeDir = handTan.GetLength() > 1e-4 ? handTan.Normalize() : handD;
                         try
                         {
-                            newEl = doc.Create.NewFamilyInstance(bestFace.Reference, ptProj, handD, sym);
+                            newEl = doc.Create.NewFamilyInstance(bestFace.Reference, ptProj, placeDir, sym);
                             faceDist = fd;
                             methodUsed = "PlanarFaceHosted";
                         }
@@ -209,7 +345,9 @@ namespace HT.PrecastModel.Revit.CopyComponents
                     XYZ tangent = nDTarget.CrossProduct(up).Normalize();
                     XYZ cutVec = tangent.CrossProduct(nDTarget).Normalize();
                     ReferencePlane rp = doc.Create.NewReferencePlane(ptD, ptD + tangent, cutVec, vRp);
-                    newEl = doc.Create.NewFamilyInstance(rp.GetReference(), ptD, handD, sym);
+                    XYZ handTan = handD - nDTarget * handD.DotProduct(nDTarget);
+                    XYZ placeDir = handTan.GetLength() > 1e-4 ? handTan.Normalize() : tangent;
+                    newEl = doc.Create.NewFamilyInstance(rp.GetReference(), ptD, placeDir, sym);
                     doc.Delete(rp.Id);
                     faceDist = 0.0;
                     methodUsed = "EphemeralRefPlane";
@@ -237,7 +375,7 @@ namespace HT.PrecastModel.Revit.CopyComponents
                 if (copyParams)
                     CopyInstanceParameters(elSrc, newEl);
 
-                if (methodUsed == "PlanarFaceHosted")
+                if (methodUsed == "PlanarFaceHosted" || methodUsed == "CylFaceHosted")
                 {
                     Parameter pOff = newEl.get_Parameter(BuiltInParameter.INSTANCE_FREE_HOST_OFFSET_PARAM);
                     if (pOff != null && !pOff.IsReadOnly)
@@ -245,7 +383,7 @@ namespace HT.PrecastModel.Revit.CopyComponents
                 }
             }
 
-            return (newEl, ptD, methodUsed);
+            return (newEl, methodUsed);
         }
 
         public static CopyExecutionSummary ExecuteCopyBatch(UIDocument uidoc, CopyExecutionOptions options)
@@ -263,29 +401,38 @@ namespace HT.PrecastModel.Revit.CopyComponents
                 ? CopyComponentsFrameService.GetAssemblyMarkOrName(doc, srcFrame.Assembly)
                 : $"Wall_{srcFrame.Host.Id.Value}";
 
-            var selectedComponents = options.SelectedComponentIds
-                .Select(id => doc.GetElement(new ElementId(id)) as FamilyInstance)
-                .Where(fi => fi != null && fi.IsValidObject)
-                .ToList();
+            var selectedIdSet = new HashSet<long>(options.SelectedComponentIds ?? new List<long>());
+            var srcById = new Dictionary<long, FamilyInstance>();
+            foreach (FamilyInstance fi in srcFrame.Components)
+            {
+                if (fi != null && fi.IsValidObject)
+                    srcById[fi.Id.Value] = fi;
+            }
+            // Also include explicitly selected IDs if not already in srcFrame.Components
+            foreach (long sid in selectedIdSet)
+            {
+                if (!srcById.ContainsKey(sid) && doc.GetElement(new ElementId(sid)) is FamilyInstance fi && fi.IsValidObject)
+                    srcById[sid] = fi;
+            }
+
+            List<CopyPreviewComponent> srcPreviewComps = CopyComponentsFrameService.BuildPreviewComponents(srcFrame);
 
             var hostCompsMap = CopyComponentsFrameService.BuildHostToComponentsMap(doc);
-            var targetFrames = new List<RevitHostFrame>();
+            var targetEntries = new List<(long TargetItemId, RevitHostFrame Frame)>();
             foreach (var (itemId, _) in options.Targets)
             {
                 Element dstEl = doc.GetElement(new ElementId(itemId));
                 RevitHostFrame tf = CopyComponentsFrameService.GetHostAndFrame(doc, dstEl, hostCompsMap);
                 if (tf?.Host != null)
-                    targetFrames.Add(tf);
+                    targetEntries.Add((itemId, tf));
             }
 
-            if (selectedComponents.Count == 0 || targetFrames.Count == 0)
+            if (selectedIdSet.Count == 0 || targetEntries.Count == 0)
                 return summary;
 
-            string modeLabel = options.Mode == CoordinateMappingMode.Center ? "center"
-                : options.Mode == CoordinateMappingMode.Origin ? "origin" : "9zone";
-
             Log("==========================================================");
-            Log($"BẮT ĐẦU COPY {selectedComponents.Count} COMPONENTS TỪ '{summary.SourceName}' SANG {targetFrames.Count} ĐÍCH (Mode={modeLabel}, Flip180={options.FlipTargetOrientation})");
+            Log($"BẮT ĐẦU COPY TỪ '{summary.SourceName}' SANG {targetEntries.Count} ĐÍCH " +
+                $"(Mode={options.Mode}, Face={options.FaceFilter}, AutoReArray={options.EnableAutoReArray})");
 
             // Record existing AssemblyTypes & target original names before mutation (Lesson 13)
             var existingAsmTypes = new Dictionary<long, string>();
@@ -293,7 +440,7 @@ namespace HT.PrecastModel.Revit.CopyComponents
                 existingAsmTypes[at.Id.Value] = AssemblyDataCollector.GetTypeName(at);
 
             var targetOrigNames = new Dictionary<long, string>();
-            foreach (RevitHostFrame tf in targetFrames)
+            foreach (var (_, tf) in targetEntries)
             {
                 if (tf.Assembly != null)
                 {
@@ -313,52 +460,72 @@ namespace HT.PrecastModel.Revit.CopyComponents
                 t1.Start();
                 try
                 {
-                    foreach (RevitHostFrame tfRaw in targetFrames)
+                    foreach (var (targetItemId, tfRaw) in targetEntries)
                     {
-                        RevitHostFrame tf = options.FlipTargetOrientation
-                            ? tfRaw.CloneWithMetrics(CopyCoordinateMath.FlipFrame180(tfRaw.Metrics))
-                            : tfRaw;
+                        TargetPlacementOverride ov = null;
+                        if (options.TargetOverrides != null)
+                            options.TargetOverrides.TryGetValue(targetItemId, out ov);
 
-                        AssemblyInstance asmD = tf.Assembly;
-                        Element hostD = tf.Host;
+                        bool flip180 = ov != null ? ov.Flip180 : options.FlipTargetOrientation;
+                        bool mirrorLR = ov != null && ov.MirrorLeftRight;
+
+                        AssemblyInstance asmD = tfRaw.Assembly;
+                        Element hostD = tfRaw.Host;
                         string tLabel = asmD != null
                             ? CopyComponentsFrameService.GetAssemblyMarkOrName(doc, asmD)
                             : $"Wall_{hostD.Id.Value}";
-                        string shapeTag = tf.Metrics.IsCurved ? "Curved Arc" : "Straight";
-                        string kindTag = asmD != null ? "Assembly" : "Tuong le (No Assembly)";
-                        string flipTag = options.FlipTargetOrientation ? " | FLIP 180 deg" : string.Empty;
-                        Log($"--- Dang xu ly Dich: {tLabel} [{kindTag}, {shapeTag}, Host ID: {hostD.Id.Value}{flipTag}] ---");
+                        string shapeTag = tfRaw.Metrics.IsCurved ? "Curved Arc" : "Straight";
+                        string kindTag = asmD != null ? "Assembly" : "Tường lẻ";
+                        string oriTag = (flip180 ? " | FLIP 180°" : string.Empty) + (mirrorLR ? " | MIRROR" : string.Empty);
 
-                        var existingComps = new List<FamilyInstance>(tf.Components);
+                        Log($"--- Đang xử lý Đích: {tLabel} [{kindTag}, {shapeTag}, Host ID: {hostD.Id.Value}{oriTag}] ---");
+
+                        List<CopyPreviewComponent> existingPreview = CopyComponentsFrameService.BuildPreviewComponents(tfRaw);
+                        PlannedPlacementResult plan = CopyCoordinateMath.BuildPlannedPlacements(
+                            srcFrame.Metrics,
+                            tfRaw.Metrics,
+                            srcPreviewComps,
+                            existingPreview,
+                            options.Mode,
+                            options.FaceFilter,
+                            options.EnableAutoReArray,
+                            flip180,
+                            mirrorLR,
+                            selectedIdSet);
+
+                        if (plan.ReArrayDeltas.Count > 0)
+                        {
+                            summary.ReArrayRowsAdjusted += plan.ReArrayDeltas.Count;
+                            foreach (AutoReArrayDelta d in plan.ReArrayDeltas)
+                                Log($"  [Auto Re-Array] {d.Label}: {d.SourceCount} -> {d.TargetCount} cái (@{d.SpacingMm} mm)");
+                        }
+
+                        var existingComps = new List<FamilyInstance>(tfRaw.Components);
                         var createdIds = new List<ElementId>();
                         int skippedCnt = 0;
                         int overwrittenCnt = 0;
 
-                        foreach (FamilyInstance elSrc in selectedComponents)
+                        foreach (PlannedPlacementItem planned in plan.Items)
                         {
-                            if (!(elSrc.Location is LocationPoint lpSrc)) continue;
+                            if (!srcById.TryGetValue(planned.SourceElementId, out FamilyInstance elSrc) || elSrc == null || !elSrc.IsValidObject)
+                                continue;
 
-                            var (ptDEstVec, _, _) = CopyCoordinateMath.ComputeTargetPointAndVectors(
-                                CopyComponentsFrameService.ToVec3(lpSrc.Point),
-                                CopyComponentsFrameService.ToVec3(elSrc.HandOrientation),
-                                CopyComponentsFrameService.ToVec3(elSrc.GetTransform().BasisZ),
-                                srcFrame.Metrics,
-                                tf.Metrics,
-                                options.Mode);
-                            XYZ ptDEst = CopyComponentsFrameService.ToXyz(ptDEstVec);
+                            XYZ ptDEst = CopyComponentsFrameService.ToXyz(planned.TargetPoint);
+                            long srcSymId = elSrc.Symbol.Id.Value;
 
                             // Duplicate detection within 25 mm on same FamilySymbol
-                            long srcSymId = elSrc.Symbol.Id.Value;
                             FamilyInstance dupEl = null;
                             foreach (FamilyInstance exEl in existingComps)
                             {
                                 if (exEl == null || !exEl.IsValidObject) continue;
-                                if (exEl.Symbol != null && exEl.Symbol.Id.Value == srcSymId &&
-                                    exEl.Location is LocationPoint exLp &&
-                                    exLp.Point.DistanceTo(ptDEst) <= CopyCoordinateMath.DupRadiusFt)
+                                if (exEl.Symbol != null && exEl.Symbol.Id.Value == srcSymId)
                                 {
-                                    dupEl = exEl;
-                                    break;
+                                    XYZ exPt = GetElementAnchorPoint(exEl);
+                                    if (exPt != null && exPt.DistanceTo(ptDEst) <= CopyCoordinateMath.DupRadiusFt)
+                                    {
+                                        dupEl = exEl;
+                                        break;
+                                    }
                                 }
                             }
 
@@ -383,17 +550,18 @@ namespace HT.PrecastModel.Revit.CopyComponents
 
                             try
                             {
-                                var (newEl, _, _) = PlaceSingleComponent3D(
-                                    doc, elSrc, srcFrame, tf, options.Mode, options.CopyParameters, refView);
+                                var (newEl, _) = PlacePlannedComponent3D(
+                                    doc, elSrc, planned, tfRaw, options.CopyParameters, refView);
                                 if (newEl != null)
                                 {
                                     createdIds.Add(newEl.Id);
                                     existingComps.Add(newEl);
+                                    summary.CreatedElementIds.Add(newEl.Id.Value);
                                 }
                             }
                             catch (Exception exPlace)
                             {
-                                string errMsg = $"Loi dat component ID {elSrc.Id.Value} tren {tLabel}: {exPlace.Message}";
+                                string errMsg = $"Lỗi đặt component ID {elSrc.Id.Value} trên {tLabel}: {exPlace.Message}";
                                 summary.Errors.Add(errMsg);
                                 Log("  [!] " + errMsg);
                             }
@@ -407,10 +575,16 @@ namespace HT.PrecastModel.Revit.CopyComponents
                             {
                                 asmD.AddMemberIds(createdIds);
                                 doc.Regenerate();
+                                if (!summary.AddedMembersByAssembly.TryGetValue(asmD.Id.Value, out List<long> addedList))
+                                {
+                                    addedList = new List<long>();
+                                    summary.AddedMembersByAssembly[asmD.Id.Value] = addedList;
+                                }
+                                addedList.AddRange(createdIds.Select(id => id.Value));
                             }
                             catch (Exception exAdd)
                             {
-                                string errMsg = $"Loi AddMemberIds tren {tLabel}: {exAdd.Message}";
+                                string errMsg = $"Lỗi AddMemberIds trên {tLabel}: {exAdd.Message}";
                                 summary.Errors.Add(errMsg);
                                 Log("  [!] " + errMsg);
                             }
@@ -427,7 +601,7 @@ namespace HT.PrecastModel.Revit.CopyComponents
                             Skipped = skippedCnt,
                             Overwritten = overwrittenCnt
                         });
-                        Log($"  -> Hoan tat {tLabel}: Tao moi = {createdIds.Count}, Bo qua trung = {skippedCnt}, Ghi de = {overwrittenCnt}");
+                        Log($"  -> Hoàn tất {tLabel}: Tạo mới = {createdIds.Count}, Bỏ qua trùng = {skippedCnt}, Ghi đè = {overwrittenCnt}");
                     }
 
                     doc.Regenerate();
@@ -449,7 +623,7 @@ namespace HT.PrecastModel.Revit.CopyComponents
                     t2.Start();
                     try
                     {
-                        foreach (RevitHostFrame tf in targetFrames)
+                        foreach (var (_, tf) in targetEntries)
                         {
                             AssemblyInstance asmD = tf.Assembly;
                             if (asmD == null || !asmD.IsValidObject) continue;
@@ -470,7 +644,7 @@ namespace HT.PrecastModel.Revit.CopyComponents
                                     if (!string.IsNullOrEmpty(renamed))
                                     {
                                         existingAsmTypes[newTid.Value] = renamed;
-                                        Log($"  [Info] Khoi phuc ten AssemblyType '{origName}' sau khi cap nhat cau kien.");
+                                        Log($"  [Info] Khôi phục tên AssemblyType '{origName}' sau khi cập nhật cấu kiện.");
                                     }
                                 }
                                 else
@@ -478,7 +652,7 @@ namespace HT.PrecastModel.Revit.CopyComponents
                                     Parameter pMark = asmD.get_Parameter(BuiltInParameter.ALL_MODEL_MARK);
                                     if (pMark != null && !pMark.IsReadOnly)
                                         pMark.Set(origName);
-                                    Log($"  [Lesson 13] Assembly '{origName}' trung hinh hoc voi Type '{curTypeName}' -> Da gan Mark = '{origName}'.");
+                                    Log($"  [Lesson 13] Assembly '{origName}' trùng hình học với Type '{curTypeName}' -> Đã gán Mark = '{origName}'.");
                                 }
                             }
                         }
@@ -499,6 +673,87 @@ namespace HT.PrecastModel.Revit.CopyComponents
 
             Log($"HOÀN TẤT: Tạo mới = {summary.CreatedTotal}, Bỏ qua = {summary.SkippedTotal}, Ghi đè = {summary.OverwrittenTotal}.");
             return summary;
+        }
+
+        /// <summary>
+        /// 1-click Batch Undo: detaches newly added members from their target Assemblies and deletes all created elements
+        /// from the most recent ExecuteCopyBatch run in a single Transaction.
+        /// </summary>
+        public static (int DeletedCount, int DetachedCount, string Message) UndoLastCopyBatch(
+            UIDocument uidoc,
+            CopyExecutionSummary lastSummary)
+        {
+            if (uidoc?.Document == null || lastSummary == null || !lastSummary.CanUndo)
+                return (0, 0, "Không có lượt Copy nào gần đây để hoàn tác.");
+
+            Document doc = uidoc.Document;
+            int detachedCount = 0;
+            int deletedCount = 0;
+
+            using (var tx = new Transaction(doc, "HPCE - Undo Copy Assembly Components"))
+            {
+                tx.Start();
+                try
+                {
+                    if (lastSummary.AddedMembersByAssembly != null)
+                    {
+                        foreach (var kv in lastSummary.AddedMembersByAssembly)
+                        {
+                            if (!(doc.GetElement(new ElementId(kv.Key)) is AssemblyInstance asm) || !asm.IsValidObject)
+                                continue;
+
+                            ICollection<ElementId> curMembers = asm.GetMemberIds();
+                            var curSet = new HashSet<long>(curMembers.Select(id => id.Value));
+                            var toRemove = kv.Value
+                                .Where(id => curSet.Contains(id))
+                                .Select(id => new ElementId(id))
+                                .ToList();
+
+                            if (toRemove.Count > 0 && toRemove.Count < curMembers.Count)
+                            {
+                                try
+                                {
+                                    asm.RemoveMemberIds(toRemove);
+                                    detachedCount += toRemove.Count;
+                                }
+                                catch { }
+                            }
+                        }
+                        if (detachedCount > 0)
+                            doc.Regenerate();
+                    }
+
+                    var validToDelete = new List<ElementId>();
+                    foreach (long eid in lastSummary.CreatedElementIds)
+                    {
+                        Element el = doc.GetElement(new ElementId(eid));
+                        if (el != null && el.IsValidObject)
+                            validToDelete.Add(el.Id);
+                    }
+
+                    if (validToDelete.Count > 0)
+                    {
+                        ICollection<ElementId> deleted = doc.Delete(validToDelete);
+                        deletedCount = deleted != null ? deleted.Count : validToDelete.Count;
+                    }
+
+                    doc.Regenerate();
+                    tx.Commit();
+                }
+                catch
+                {
+                    if (tx.HasStarted() && !tx.HasEnded())
+                        tx.RollBack();
+                    throw;
+                }
+            }
+
+            lastSummary.IsUndone = true;
+            try { uidoc.RefreshActiveView(); }
+            catch { }
+
+            string msg = $"Đã hoàn tác: xóa {deletedCount} phụ kiện mới tạo (gỡ {detachedCount} thành viên khỏi Assembly).";
+            return (deletedCount, detachedCount, msg);
         }
     }
 }

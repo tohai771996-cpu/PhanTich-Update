@@ -135,6 +135,58 @@ namespace HT.PrecastModel.Tests
             Assert.Equal(1900.0, plan.BracingZMm);
             // Bracing X default: ceil(3400 / 4, 100) = 900 -> 1700 ± 900 = 2600, 800
             Assert.Equal(new[] { 2600.0, 800.0 }, plan.BracingXMm);
+
+            // Face Lifter defaults: unchecked, 2x2 grid symmetric around CG
+            Assert.False(plan.PlaceFaceLifter);
+            Assert.Equal(new[] { 2600.0, 800.0 }, plan.FaceLifterXMm);
+            Assert.Equal(new[] { 2250.0, 850.0 }, plan.FaceLifterZMm);
+        }
+
+        [Fact]
+        public void ComputePlan_FaceLifter_AutoAndCustom2DGrid()
+        {
+            // Real L2-WP2 dimensions: L = 2906 mm, H = 3180 mm
+            var wall = new WallMetrics { LengthMm = 2906, HeightMm = 3180, WidthMm = 150 };
+            var cfgAuto = new PrecastSettings { PlaceFaceLifter = true };
+            var planAuto = PrecastCalculator.ComputePlan(wall, cfgAuto);
+
+            Assert.True(planAuto.PlaceFaceLifter);
+            // Auto X: ceil(2906/4, 100) = 800 -> 1453 ± 800 = [2253, 653]
+            Assert.Equal(new[] { 2253.0, 653.0 }, planAuto.FaceLifterXMm);
+            // Auto Z: floor(3180/4, 100) = 700 -> 1590 ± 700 = [2290, 890]
+            Assert.Equal(new[] { 2290.0, 890.0 }, planAuto.FaceLifterZMm);
+
+            // Custom: 3 columns (odd) x 1 row with +150mm vertical offset
+            var cfgCustom = new PrecastSettings
+            {
+                PlaceFaceLifter = true,
+                FaceLifterCustomX = true,
+                FaceLifterCustomQtyX = "3",
+                FaceLifterCustomDistX = "600",
+                FaceLifterCustomZ = true,
+                FaceLifterCustomQtyZ = "1",
+                FaceLifterCustomDistZ = "500",
+                FaceLifterOffsetZ = "150"
+            };
+            var planCustom = PrecastCalculator.ComputePlan(wall, cfgCustom);
+            Assert.Equal(new[] { 2053.0, 853.0, 1453.0 }, planCustom.FaceLifterXMm);
+            Assert.Equal(new[] { 1740.0 }, planCustom.FaceLifterZMm);
+        }
+
+        [Fact]
+        public void ConfigStorage_LegacyJsonWithoutFaceLifter_UsesSafeDefaults()
+        {
+            string legacyJson = @"{ ""chk_grout"": true, ""grout_qty"": ""4"" }";
+            var parsed = ConfigStorage.DeserializeFromJson(legacyJson);
+
+            Assert.False(parsed.PlaceFaceLifter);
+            Assert.False(parsed.FaceLifterCustomX);
+            Assert.Equal("2", parsed.FaceLifterCustomQtyX);
+            Assert.Equal("900", parsed.FaceLifterCustomDistX);
+            Assert.False(parsed.FaceLifterCustomZ);
+            Assert.Equal("2", parsed.FaceLifterCustomQtyZ);
+            Assert.Equal("700", parsed.FaceLifterCustomDistZ);
+            Assert.Equal("0", parsed.FaceLifterOffsetZ);
         }
 
         [Fact]

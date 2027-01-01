@@ -24,6 +24,7 @@ namespace HT.PrecastModel.UI
         private static readonly Brush VoidBrush = FreezeBrush(Color.FromRgb(37, 99, 235));
         private static readonly Brush TopLifterBrush = FreezeBrush(Color.FromRgb(180, 118, 4));
         private static readonly Brush EdgeLifterBrush = FreezeBrush(Color.FromRgb(21, 128, 61));
+        private static readonly Brush FaceLifterBrush = FreezeBrush(Color.FromRgb(234, 88, 12));
         private static readonly Brush FerruleBrush = FreezeBrush(Color.FromRgb(13, 148, 136));
         private static readonly Brush BracingBrush = FreezeBrush(Color.FromRgb(126, 34, 206));
         private static readonly Brush PillBgBrush = FreezeBrush(Color.FromArgb(238, 255, 255, 255));
@@ -146,6 +147,12 @@ namespace HT.PrecastModel.UI
                 }
                 if (plan.PlaceBracing)
                     foreach (double x in plan.BracingXMm) DrawComp(x, plan.BracingZMm, BracingBrush, 14, 14);
+                if (plan.PlaceFaceLifter)
+                {
+                    foreach (double z in plan.FaceLifterZMm)
+                        foreach (double x in plan.FaceLifterXMm)
+                            DrawComp(x, z, FaceLifterBrush, 14, 14);
+                }
             }
             else
             {
@@ -292,6 +299,13 @@ namespace HT.PrecastModel.UI
             double screenRightAnchorMm = p0IsScreenLeft ? plan.WallLengthMm : 0.0;
 
             double leftTierX = wallLeftPx - 28.0;
+            if (plan.PlaceFaceLifter && plan.FaceLifterZMm.Count > 0)
+            {
+                var pts = new List<double> { 0, plan.WallHeightMm };
+                pts.AddRange(plan.FaceLifterZMm);
+                DrawVerticalDimString(pts, screenLeftAnchorMm, leftTierX, FaceLifterBrush, labelOnLeft: true);
+                leftTierX -= 42.0;
+            }
             if (plan.PlaceBracing)
             {
                 DrawVerticalDimString(new[] { 0.0, plan.BracingZMm, plan.WallHeightMm }, screenLeftAnchorMm, leftTierX, BracingBrush, labelOnLeft: true);
@@ -314,7 +328,7 @@ namespace HT.PrecastModel.UI
             }
             DrawVerticalDimString(new[] { 0.0, plan.WallHeightMm }, screenRightAnchorMm, rightTierX, OverallBrush, labelOnLeft: false, bold: true);
 
-            // === IN-WALL DIMENSIONS (BRACING X & FERRULE X) ===
+            // === IN-WALL DIMENSIONS (BRACING X, FACE LIFTER X & FERRULE X) ===
             double? bracingDimY = null;
             if (plan.PlaceBracing && plan.BracingXMm.Count > 0)
             {
@@ -323,6 +337,19 @@ namespace HT.PrecastModel.UI
                 double yBrace = ToPx(0, plan.BracingZMm).Y + 26.0;
                 bracingDimY = yBrace;
                 DrawHorizontalDimString(pts, plan.BracingZMm, yBrace, BracingBrush);
+            }
+
+            double? faceLifterDimY = null;
+            if (plan.PlaceFaceLifter && plan.FaceLifterXMm.Count > 0 && plan.FaceLifterZMm.Count > 0)
+            {
+                double flZ = plan.FaceLifterZMm.Min();
+                var pts = new List<double> { 0, plan.WallLengthMm };
+                pts.AddRange(plan.FaceLifterXMm);
+                double yFace = ToPx(0, flZ).Y + 26.0;
+                if (bracingDimY.HasValue && Math.Abs(yFace - bracingDimY.Value) < 24.0)
+                    yFace = bracingDimY.Value + 26.0;
+                faceLifterDimY = yFace;
+                DrawHorizontalDimString(pts, flZ, yFace, FaceLifterBrush);
             }
 
             if (plan.PlaceFerrule && plan.FerruleXMm.Count > 0)
@@ -335,6 +362,8 @@ namespace HT.PrecastModel.UI
                 double yFerrule = ToPx(fStart, fZ).Y + 26.0;
                 if (bracingDimY.HasValue && Math.Abs(yFerrule - bracingDimY.Value) < 24.0)
                     yFerrule = bracingDimY.Value + 26.0;
+                if (faceLifterDimY.HasValue && Math.Abs(yFerrule - faceLifterDimY.Value) < 24.0)
+                    yFerrule = faceLifterDimY.Value + 26.0;
                 DrawHorizontalDimString(pts, fZ, yFerrule, FerruleBrush);
             }
         }

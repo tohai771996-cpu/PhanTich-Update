@@ -32,19 +32,46 @@ namespace HT.PrecastModel.Revit.ShopDrawing
     {
         public FailureProcessingResult PreprocessFailures(FailuresAccessor failuresAccessor)
         {
+            bool resolvedAnyError = false;
+            Document doc = failuresAccessor.GetDocument();
             foreach (FailureMessageAccessor fma in failuresAccessor.GetFailureMessages())
             {
                 if (fma.GetSeverity() == FailureSeverity.Warning)
                 {
                     failuresAccessor.DeleteWarning(fma);
                 }
-                else if (fma.GetSeverity() == FailureSeverity.Error && fma.HasResolutions())
+                else if (fma.GetSeverity() == FailureSeverity.Error)
                 {
-                    try { failuresAccessor.ResolveFailure(fma); }
-                    catch { }
+                    // Only attempt element deletion for real, valid Dimension IDs (> 0) to avoid infinite -1 loops
+                    List<ElementId> realIds = fma.GetFailingElementIds()?
+                        .Where(id => id != null && id.Value > 0 && doc?.GetElement(id) != null)
+                        .ToList() ?? new List<ElementId>();
+
+                    if (realIds.Count > 0 && realIds.All(id => doc.GetElement(id) is Dimension))
+                    {
+                        try
+                        {
+                            failuresAccessor.DeleteElements(realIds);
+                            resolvedAnyError = true;
+                            continue;
+                        }
+                        catch { }
+                    }
+
+                    if (realIds.Count > 0 && fma.HasResolutions())
+                    {
+                        try
+                        {
+                            failuresAccessor.ResolveFailure(fma);
+                            resolvedAnyError = true;
+                        }
+                        catch { }
+                    }
                 }
             }
-            return FailureProcessingResult.Continue;
+            return resolvedAnyError
+                ? FailureProcessingResult.ProceedWithCommit
+                : FailureProcessingResult.Continue;
         }
     }
 
@@ -190,8 +217,8 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                                 {
                                     var (rd, ud, vd) = ShopDrawingMath.SynthesizeViewBasis(
                                         tvp.LocalRight, tvp.LocalUp, tvp.LocalViewDir, targetFrame);
-                                    bool isTopDown = Math.Abs(vd.Z) > 0.85 && vd.Z < 0;
-                                    AlignSectionViewerToTargetBasis(doc, matchedSec, targetWall, targetFrame, tvp, rd, ud, vd, isTopDown);
+                                    bool isHorizontalSection = Math.Abs(vd.Z) > 0.85;
+                                    AlignSectionViewerToTargetBasis(doc, matchedSec, targetWall, targetFrame, tvp, rd, ud, vd, isHorizontalSection);
                                 }
                                 SyncSectionCoarserScale(matchedView, tvp);
                                 SyncViewCropBoxFromTemplate(matchedView, targetWall, tvp);
@@ -201,7 +228,10 @@ namespace HT.PrecastModel.Revit.ShopDrawing
 
                     if (matchedView == null)
                     {
-                        matchedView = SynthesizeAssemblyDetailView(doc, targetAsm, targetWall, targetFrame, tvp, desiredName, tmpl.AssemblyName, asmName);
+                        double tmplWallHeightFt = tmpl.WallFrame != null
+                            ? Math.Max(0.0, tmpl.WallFrame.HeightFt)
+                            : 0.0;
+                        matchedView = SynthesizeAssemblyDetailView(doc, targetAsm, targetWall, targetFrame, tvp, desiredName, tmpl.AssemblyName, asmName, tmplWallHeightFt);
                         if (matchedView != null)
                         {
                             outcome.ViewsCreated++;
@@ -402,7 +432,14 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                     {
                         Outline dstOl = vp.GetBoxOutline();
                         double lblX = tvp.LabelSheetX - dstOl.MinimumPoint.X;
-                        double lblY = tvp.LabelSheetY - dstOl.MinimumPoint.Y;
+                        // If an elevation grew significantly taller downward than template (e.g. 6080mm vs 4330mm),
+                        // keep View Title anchored cleanly below dstOl.MinimumPoint.Y instead of floating inside the wall!
+                        bool grewTallerDown = (tvp.Role == ViewRoleKind.PlanAsCast || tvp.Role == ViewRoleKind.ReinforcementPlan) &&
+                                              tvp.OutlineMinY > 0.01 &&
+                                              dstOl.MinimumPoint.Y < tvp.OutlineMinY - 0.03;
+                        double lblY = grewTallerDown
+                            ? tvp.LabelOffsetY
+                            : (tvp.LabelSheetY - dstOl.MinimumPoint.Y);
                         vp.LabelOffset = new XYZ(lblX, lblY, 0.0);
                         if (tvp.LabelLineLength > 1e-4)
                             vp.LabelLineLength = tvp.LabelLineLength;
@@ -422,15 +459,33 @@ namespace HT.PrecastModel.Revit.ShopDrawing
             TemplateViewportInfo tmplVp,
             string desiredName,
             string srcAsmName,
-            string dstAsmName)
+            string dstAsmName,
+            double tmplWallHeightFt = 0.0)
         {
             var (rd, ud, vd) = ShopDrawingMath.SynthesizeViewBasis(
                 tmplVp.LocalRight, tmplVp.LocalUp, tmplVp.LocalViewDir, targetFrame);
 
+            // Guarded Bent/Skewed Wall Wing 2 alignment: if template elevation is oblique (e.g. PLAN AS CAST 2),
+            // snap its ViewDirection perpendicular to the target wall's actual SecondaryWing normal!
+            if (Math.Abs(vd.Z) < 0.15 && Math.Abs(tmplVp.LocalViewDir.Y) < 0.985 && Math.Abs(tmplVp.LocalViewDir.X) > 0.10)
+            {
+                SkewedWallProfile dstProf = SkewedWallCloneService.AnalyzeWallProfile(targetWall);
+                if (dstProf.IsSkewedOrBentWall && dstProf.SecondaryWing != null)
+                {
+                    Vec3D w2n = dstProf.SecondaryWing.Normal.Normalize();
+                    if (w2n.Dot(vd) < 0.0) w2n = w2n * -1.0;
+                    vd = w2n;
+                    ud = new Vec3D(0.0, 0.0, 1.0);
+                    rd = ud.Cross(vd).Normalize();
+                }
+            }
+
             bool isTopDown = Math.Abs(vd.Z) > 0.85 && vd.Z < 0;
+            bool isBottomUp = Math.Abs(vd.Z) > 0.85 && vd.Z > 0; // ViewDirection = +Z (ElevationTop, e.g. Section B)
+            bool isHorizontalSection = isTopDown || isBottomUp;
             AssemblyDetailViewOrientation orient = isTopDown
                 ? AssemblyDetailViewOrientation.ElevationBottom
-                : AssemblyDetailViewOrientation.ElevationFront;
+                : (isBottomUp ? AssemblyDetailViewOrientation.ElevationTop : AssemblyDetailViewOrientation.ElevationFront);
 
             ViewSection v;
             try
@@ -458,22 +513,71 @@ namespace HT.PrecastModel.Revit.ShopDrawing
             doc.Regenerate();
 
             // Align view orientation & cut plane via associated OST_Viewers element (Lesson 19)
-            AlignSectionViewerToTargetBasis(doc, v, targetWall, targetFrame, tmplVp, rd, ud, vd, isTopDown);
+            AlignSectionViewerToTargetBasis(doc, v, targetWall, targetFrame, tmplVp, rd, ud, vd, isHorizontalSection);
 
-            // Apply ViewTemplate & Scale
+            // Apply ViewTemplate & Scale (with adaptive auto-scale for much taller bent/skewed panels so PLAN clears SECTION A/B!)
+            int targetScale = tmplVp.Scale;
+            if (tmplVp.Role == ViewRoleKind.PlanAsCast &&
+                tmplWallHeightFt > 0.5 &&
+                targetFrame != null &&
+                SkewedWallCloneService.IsSkewedOrBentWall(targetWall))
+            {
+                double dstWallHeightFt = Math.Max(0.0, targetFrame.HeightFt);
+                targetScale = SkewedWallShopMath.ComputeAdaptiveElevationScale(tmplVp.Scale, tmplWallHeightFt, dstWallHeightFt);
+            }
+
             if (tmplVp.ViewTemplateId > 0)
             {
                 try
                 {
                     ElementId vtId = new ElementId(tmplVp.ViewTemplateId);
                     if (doc.GetElement(vtId) is View vt && vt.IsTemplate)
-                        v.ViewTemplateId = vtId;
+                    {
+                        if (targetScale != tmplVp.Scale)
+                        {
+                            // Try matching coarser ViewTemplate (e.g. "PLAN 1/50" for "PLAN 1/40"), else copy parameters & set scale cleanly
+                            string desiredVtName = (vt.Name ?? string.Empty).Replace($"/{tmplVp.Scale}", $"/{targetScale}");
+                            View altVt = !string.Equals(desiredVtName, vt.Name, StringComparison.OrdinalIgnoreCase)
+                                ? new FilteredElementCollector(doc).OfClass(typeof(View)).Cast<View>()
+                                    .FirstOrDefault(x => x.IsTemplate && string.Equals(x.Name, desiredVtName, StringComparison.OrdinalIgnoreCase))
+                                : null;
+                            if (altVt != null)
+                            {
+                                v.ViewTemplateId = altVt.Id;
+                            }
+                            else
+                            {
+                                v.ApplyViewTemplateParameters(vt);
+                                v.Scale = targetScale;
+                            }
+                        }
+                        else
+                        {
+                            v.ViewTemplateId = vtId;
+                        }
+                    }
                 }
                 catch { }
             }
 
-            try { v.Scale = tmplVp.Scale; } catch { }
+            try { v.Scale = targetScale; } catch { }
             SyncSectionCoarserScale(v, tmplVp);
+
+            // Mirror OST_Sections category visibility from source view when no ViewTemplate locks it
+            // (eliminates stray elevation callout lines slashing across SECTION A / SECTION B on L2-WP8-style templates!)
+            if (tmplVp.ViewTemplateId <= 0 && tmplVp.ViewId > 0)
+            {
+                try
+                {
+                    if (doc.GetElement(new ElementId(tmplVp.ViewId)) is View srcV)
+                    {
+                        ElementId secCatId = new ElementId(BuiltInCategory.OST_Sections);
+                        if (srcV.GetCategoryHidden(secCatId) && !v.GetCategoryHidden(secCatId))
+                            v.SetCategoryHidden(secCatId, true);
+                    }
+                }
+                catch { }
+            }
 
             doc.Regenerate();
 
@@ -585,9 +689,21 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                     };
                     double dMin = corners.Min(c => c.DotProduct(vDir));
                     double dMax = corners.Max(c => c.DotProduct(vDir));
-                    double desiredD = isTopDown
-                        ? dMin + Math.Max(0.05, Math.Min(0.95, tmplVp.CutPlaneNormAlongViewDir)) * (dMax - dMin)
-                        : dMax + Math.Max(0.5, tmplVp.CutPlaneOffsetFt);
+                    double desiredD;
+                    if (isTopDown)
+                    {
+                        desiredD = SkewedWallShopMath.ComputeHorizontalSectionCutD(dMin, dMax, tmplVp.CutPlaneNormAlongViewDir, tmplVp.CutPlaneOffsetFt);
+                    }
+                    else if (tmplVp.CutPlaneNormAlongViewDir >= 0.05 && tmplVp.CutPlaneNormAlongViewDir <= 0.99)
+                    {
+                        // Oblique elevation on rotated/bent wall (e.g. PLAN AS CAST 2): origin lies inside the World AABB
+                        // along ViewDirection, so map proportionally to preserve exact clearance in front of Wing 2!
+                        desiredD = dMin + tmplVp.CutPlaneNormAlongViewDir * (dMax - dMin);
+                    }
+                    else
+                    {
+                        desiredD = dMax + Math.Max(0.5, tmplVp.CutPlaneOffsetFt);
+                    }
 
                     double curD = v.Origin.DotProduct(vDir);
                     double shiftD = desiredD - curD;
@@ -865,7 +981,30 @@ namespace HT.PrecastModel.Revit.ShopDrawing
 
                 Parameter pFar = v.get_Parameter(BuiltInParameter.VIEWER_BOUND_OFFSET_FAR);
                 if (pFar != null && !pFar.IsReadOnly && tmplVp.FarClipOffsetFt > 0.1)
-                    pFar.Set(tmplVp.FarClipOffsetFt);
+                {
+                    double targetFar = tmplVp.FarClipOffsetFt;
+                    // For elevation views, guarantee FarClip never cuts off the back of an oblique/bent wall
+                    if (Math.Abs(v.ViewDirection.Z) < 0.85)
+                    {
+                        BoundingBoxXYZ wbbFar = targetWall.get_BoundingBox(null);
+                        if (wbbFar != null)
+                        {
+                            XYZ vdFar = v.ViewDirection;
+                            XYZ[] cFar =
+                            {
+                                new XYZ(wbbFar.Min.X, wbbFar.Min.Y, wbbFar.Min.Z), new XYZ(wbbFar.Max.X, wbbFar.Min.Y, wbbFar.Min.Z),
+                                new XYZ(wbbFar.Min.X, wbbFar.Max.Y, wbbFar.Min.Z), new XYZ(wbbFar.Max.X, wbbFar.Max.Y, wbbFar.Min.Z),
+                                new XYZ(wbbFar.Min.X, wbbFar.Min.Y, wbbFar.Max.Z), new XYZ(wbbFar.Max.X, wbbFar.Min.Y, wbbFar.Max.Z),
+                                new XYZ(wbbFar.Min.X, wbbFar.Max.Y, wbbFar.Max.Z), new XYZ(wbbFar.Max.X, wbbFar.Max.Y, wbbFar.Max.Z)
+                            };
+                            double minAlongVd = cFar.Min(c => c.DotProduct(vdFar));
+                            double neededDepth = (v.Origin.DotProduct(vdFar) - minAlongVd) + 0.5;
+                            if (neededDepth > targetFar && neededDepth < 50.0)
+                                targetFar = neededDepth;
+                        }
+                    }
+                    pFar.Set(targetFar);
+                }
 
                 // Restore exact CropBoxActive, CropBoxVisible, and AnnotationCrop state from template!
                 try { v.CropBoxActive = tmplVp.CropBoxActive; } catch { }

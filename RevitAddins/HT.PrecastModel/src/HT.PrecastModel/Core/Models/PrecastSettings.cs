@@ -38,6 +38,9 @@ namespace HT.PrecastModel.Core.Models
         [DataMember(Name = "edge_lifter_fs")]
         public string EdgeLifterFamilyName { get; set; } = string.Empty;
 
+        [DataMember(Name = "face_lifter_fs", IsRequired = false, EmitDefaultValue = false)]
+        public string FaceLifterFamilyName { get; set; } = string.Empty;
+
         [DataMember(Name = "ferrule_fs")]
         public string FerruleFamilyName { get; set; } = string.Empty;
 
@@ -55,6 +58,9 @@ namespace HT.PrecastModel.Core.Models
 
         [DataMember(Name = "chk_edge_lifter")]
         public bool PlaceEdgeLifter { get; set; } = true;
+
+        [DataMember(Name = "chk_face_lifter", IsRequired = false, EmitDefaultValue = false)]
+        public bool PlaceFaceLifter { get; set; } = false;
 
         [DataMember(Name = "chk_ferrule")]
         public bool PlaceFerrule { get; set; } = true;
@@ -97,6 +103,27 @@ namespace HT.PrecastModel.Core.Models
 
         [DataMember(Name = "edge_custom_qty")]
         public string EdgeLifterCustomQty { get; set; } = "2";
+
+        [DataMember(Name = "chk_face_custom_x", IsRequired = false, EmitDefaultValue = false)]
+        public bool FaceLifterCustomX { get; set; }
+
+        [DataMember(Name = "face_custom_qty_x", IsRequired = false, EmitDefaultValue = false)]
+        public string FaceLifterCustomQtyX { get; set; } = "2";
+
+        [DataMember(Name = "face_custom_dist_x", IsRequired = false, EmitDefaultValue = false)]
+        public string FaceLifterCustomDistX { get; set; } = "900";
+
+        [DataMember(Name = "chk_face_custom_z", IsRequired = false, EmitDefaultValue = false)]
+        public bool FaceLifterCustomZ { get; set; }
+
+        [DataMember(Name = "face_custom_qty_z", IsRequired = false, EmitDefaultValue = false)]
+        public string FaceLifterCustomQtyZ { get; set; } = "2";
+
+        [DataMember(Name = "face_custom_dist_z", IsRequired = false, EmitDefaultValue = false)]
+        public string FaceLifterCustomDistZ { get; set; } = "700";
+
+        [DataMember(Name = "face_offset_z", IsRequired = false, EmitDefaultValue = false)]
+        public string FaceLifterOffsetZ { get; set; } = "0";
 
         [DataMember(Name = "chk_brace_custom")]
         public bool BracingCustom { get; set; }
@@ -157,6 +184,20 @@ namespace HT.PrecastModel.Core.Models
 
         [DataMember(Name = "host_face_mode", IsRequired = false, EmitDefaultValue = false)]
         public int HostFaceModeIndex { get; set; }
+
+        [OnDeserializing]
+        private void OnDeserializing(StreamingContext context)
+        {
+            FaceLifterFamilyName = string.Empty;
+            PlaceFaceLifter = false;
+            FaceLifterCustomX = false;
+            FaceLifterCustomQtyX = "2";
+            FaceLifterCustomDistX = "900";
+            FaceLifterCustomZ = false;
+            FaceLifterCustomQtyZ = "2";
+            FaceLifterCustomDistZ = "700";
+            FaceLifterOffsetZ = "0";
+        }
 
         public EdgeLifterPosition EdgePosition =>
             EdgePositionIndex switch

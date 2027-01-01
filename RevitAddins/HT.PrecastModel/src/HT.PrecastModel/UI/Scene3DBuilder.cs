@@ -225,6 +225,31 @@ namespace HT.PrecastModel.UI
                 }
             }
 
+            // 7. Face Lifters (2D grid X x Z on active side face — upright on both flat & curved walls!)
+            if (plan.PlaceFaceLifter && plan.FaceLifterXMm.Count > 0 && plan.FaceLifterZMm.Count > 0)
+            {
+                SelectableWallFace faceLifterFace = isSideFace
+                    ? activeFace
+                    : ctx.FindDefaultFaceForMode(HostFaceMode.FrontInteriorFace);
+
+                if (faceLifterFace != null)
+                {
+                    var list = new List<(XYZ, XYZ, XYZ)>();
+                    foreach (double zMm in plan.FaceLifterZMm)
+                    {
+                        double targetZ = ctx.Metrics.BottomZFt + PrecastCalculator.MmToFt(zMm);
+                        foreach (double xMm in plan.FaceLifterXMm)
+                        {
+                            var (pt, nm, tan) = faceLifterFace.EvaluateAt(xMm, targetZ, ctx.P0, ctx.Dir);
+                            XYZ uprightDir = XYZ.BasisZ.CrossProduct(nm);
+                            XYZ rdir = uprightDir.GetLength() > 1e-6 ? uprightDir.Normalize() : tan;
+                            list.Add((pt, rdir, nm));
+                        }
+                    }
+                    PlaceMeshInstances(state.FaceLifterSymbol, PrecastComponentKind.FaceLifter, list);
+                }
+            }
+
             // Recess translucent mesh
             if (ctx.RecessMesh != null && ctx.RecessMesh.TotalTriangles > 0)
             {

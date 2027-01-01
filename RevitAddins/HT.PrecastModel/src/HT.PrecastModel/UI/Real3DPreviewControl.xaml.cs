@@ -26,6 +26,7 @@ namespace HT.PrecastModel.UI
         public FamilySymbol VoidSymbol { get; set; }
         public FamilySymbol TopLifterSymbol { get; set; }
         public FamilySymbol EdgeLifterSymbol { get; set; }
+        public FamilySymbol FaceLifterSymbol { get; set; }
         public FamilySymbol FerruleSymbol { get; set; }
         public FamilySymbol BracingSymbol { get; set; }
     }

@@ -158,12 +158,25 @@ namespace HT.PrecastModel.Revit.ShopDrawing
             Wall wall = explicitWall ?? FindMainWall(doc, asm);
             if (wall == null) return null;
 
-            XYZ orient = wall.Orientation;
-            XYZ n0 = new XYZ(orient.X, orient.Y, 0);
-            if (n0.GetLength() < 1e-6)
-                n0 = XYZ.BasisY;
+            bool isCurvedWall = wall.Location is LocationCurve lcWall && lcWall.Curve is Arc;
+            XYZ n0;
+            if (isCurvedWall)
+            {
+                // Curved wall: Wall.Orientation is unreliable (often returns (1,0,0)); use Arc midpoint radial bisector.
+                Arc wallArc = (Arc)((LocationCurve)wall.Location).Curve;
+                XYZ arcMid = wallArc.Evaluate(0.5, true);
+                Vec3D radMid = CurvedWallShopMath.ComputeArcRadialMidDir(ToVec3D(wallArc.Center), ToVec3D(arcMid));
+                n0 = ToXYZ(radMid);
+            }
             else
-                n0 = n0.Normalize();
+            {
+                XYZ orient = wall.Orientation;
+                n0 = new XYZ(orient.X, orient.Y, 0);
+                if (n0.GetLength() < 1e-6)
+                    n0 = XYZ.BasisY;
+                else
+                    n0 = n0.Normalize();
+            }
 
             // Collect solid vertices of wall for accurate origin & spans
             var wallPts = new List<XYZ>();
@@ -178,6 +191,13 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                         {
                             foreach (Edge e in s.Edges)
                             {
+                                if (isCurvedWall)
+                                {
+                                    // Tessellate curved edges so the arc apex is included in wallPts spans!
+                                    foreach (XYZ tp in e.Tessellate())
+                                        wallPts.Add(tp);
+                                    continue;
+                                }
                                 Curve c = e.AsCurve();
                                 if (c == null) continue;
                                 wallPts.Add(c.GetEndPoint(0));
@@ -632,6 +652,12 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                         {
                             foreach (Edge e in s.Edges)
                             {
+                                if (wall.Location is LocationCurve lcProj && lcProj.Curve is Arc)
+                                {
+                                    foreach (XYZ tp in e.Tessellate())
+                                        pts.Add(tp);
+                                    continue;
+                                }
                                 Curve c = e.AsCurve();
                                 if (c == null) continue;
                                 pts.Add(c.GetEndPoint(0));
@@ -720,6 +746,23 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                 FrontFaceMaxU = frame.LengthFt
             };
 
+            // Classify wall geometry kind for Tab 1 & Tab 2 Live Preview badges & fold lines
+            if (wall.Location is LocationCurve lcPrev && lcPrev.Curve is Arc prevArc)
+            {
+                data.WallKind = WallGeometryKind.Curved;
+                data.CurvedRadiusMm = prevArc.Radius * 304.8;
+                data.CurvedSweepDeg = (prevArc.Length / Math.Max(1e-4, prevArc.Radius)) * 180.0 / Math.PI;
+            }
+            else
+            {
+                SkewedWallProfile skewProf = SkewedWallCloneService.AnalyzeWallProfile(wall);
+                if (skewProf.IsSkewedOrBentWall)
+                {
+                    data.WallKind = WallGeometryKind.SkewedBent;
+                    data.BendAngleDeg = skewProf.BendAngleDeg;
+                }
+            }
+
             // 1. Inspect wall solid for front-face bevel line, inner openings, and horizontal recess bands
             try
             {
@@ -751,14 +794,14 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                                     foreach (EdgeArray ea in pf.EdgeLoops)
                                         foreach (Edge e in ea)
                                         {
-                                            Curve c = e.AsCurve();
-                                            if (c != null) { pts.Add(c.GetEndPoint(0)); pts.Add(c.GetEndPoint(1)); }
+                                            foreach (XYZ tp in e.Tessellate())
+                                                pts.Add(tp);
                                         }
                                     if (pts.Count >= 2)
                                     {
                                         double u0 = pts.Min(p => p.DotProduct(wx)) - frame.MinWx;
                                         double u1 = pts.Max(p => p.DotProduct(wx)) - frame.MinWx;
-                                        if (u1 - u0 > 0.35 * frame.LengthFt)
+                                        if (u1 - u0 > 0.30 * frame.LengthFt)
                                             horizFaceVs.Add((vRel, Math.Max(0.0, u0), Math.Min(frame.LengthFt, u1)));
                                     }
                                 }
@@ -820,7 +863,27 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                         }
                     }
 
-                    // Pair horizontal recess top/bottom faces
+                    // Extract interior vertical fold-crease lines for bent/skewed dual-wing panels
+                    if (data.WallKind == WallGeometryKind.SkewedBent)
+                    {
+                        var creaseUs = new List<double>();
+                        foreach (GeometryObject obj in geom)
+                        {
+                            if (!(obj is Solid s) || s.Volume <= 1e-6) continue;
+                            foreach (Edge e in s.Edges)
+                            {
+                                if (!(e.AsCurve() is Line ln) || Math.Abs(ln.Direction.Normalize().Z) < 0.95) continue;
+                                if (ln.Length < 0.35 * frame.HeightFt) continue;
+                                double uRel = ln.GetEndPoint(0).DotProduct(wx) - frame.MinWx;
+                                if (uRel > 0.15 && uRel < frame.LengthFt - 0.15)
+                                    creaseUs.Add(uRel);
+                            }
+                        }
+                        foreach (double cu in CurvedWallShopMath.DeduplicateByCoord(creaseUs, x => x, tolFt: 0.08))
+                            data.FoldCreaseUOffsetsFt.Add(cu);
+                    }
+
+                    // Pair horizontal recess top/bottom faces (supports tall recesses up to 790mm such as SL3-CP007 660mm!)
                     var distinctVs = new List<(double v, double minU, double maxU)>();
                     foreach (var hf in horizFaceVs.OrderBy(x => x.v))
                     {
@@ -830,7 +893,7 @@ namespace HT.PrecastModel.Revit.ShopDrawing
                     for (int i = 0; i + 1 < distinctVs.Count; i++)
                     {
                         double dv = distinctVs[i + 1].v - distinctVs[i].v;
-                        if (dv >= 0.25 && dv <= 1.2) // ~75mm..365mm recess band
+                        if (dv >= 0.25 && dv <= 2.60) // ~75mm..790mm recess band
                         {
                             data.Recesses.Add(new Box2DFt
                             {

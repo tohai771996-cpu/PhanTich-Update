@@ -25,6 +25,7 @@ namespace HT.PrecastModel.Revit
         public List<FamilyItem> Void { get; } = new List<FamilyItem>();
         public List<FamilyItem> TopLifter { get; } = new List<FamilyItem>();
         public List<FamilyItem> EdgeLifter { get; } = new List<FamilyItem>();
+        public List<FamilyItem> FaceLifter { get; } = new List<FamilyItem>();
         public List<FamilyItem> Ferrule { get; } = new List<FamilyItem>();
         public List<FamilyItem> Bracing { get; } = new List<FamilyItem>();
     }
@@ -69,6 +70,7 @@ namespace HT.PrecastModel.Revit
                     {
                         catalog.TopLifter.Add(item);
                         catalog.EdgeLifter.Add(item);
+                        catalog.FaceLifter.Add(item);
                     }
 
                     if (ContainsAny(lower, "ferrule", "insert", "noi", "n\u1ed1i"))
@@ -87,6 +89,13 @@ namespace HT.PrecastModel.Revit
             SortByName(catalog.Void);
             SortByName(catalog.TopLifter);
             SortByName(catalog.EdgeLifter);
+            catalog.FaceLifter.Sort((a, b) =>
+            {
+                bool aFace = a.Name.IndexOf("face", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool bFace = b.Name.IndexOf("face", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (aFace != bFace) return aFace ? -1 : 1;
+                return string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+            });
             SortByName(catalog.Ferrule);
             SortByName(catalog.Bracing);
 

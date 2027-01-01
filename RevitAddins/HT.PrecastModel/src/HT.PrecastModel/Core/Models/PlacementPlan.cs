@@ -36,5 +36,9 @@ namespace HT.PrecastModel.Core.Models
         public bool PlaceBracing { get; set; }
         public double BracingZMm { get; set; }
         public List<double> BracingXMm { get; set; } = new List<double>();
+
+        public bool PlaceFaceLifter { get; set; }
+        public List<double> FaceLifterXMm { get; set; } = new List<double>();
+        public List<double> FaceLifterZMm { get; set; } = new List<double>();
     }
 }

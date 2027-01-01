@@ -131,7 +131,14 @@ namespace HT.PrecastModel.Commands
 
                 if (initialSrcId <= 0)
                 {
-                    HostCandidateItem firstWithComps = allItems.FirstOrDefault(i => i.IsAssembly && i.HasComponents)
+                    CopyComponentsUserPrefs prefs = CopyComponentsConfigStorage.Load();
+                    string savedSrcName = prefs.GetPreferredSourceName(doc.Title);
+                    HostCandidateItem savedMatch = !string.IsNullOrWhiteSpace(savedSrcName)
+                        ? allItems.FirstOrDefault(i => string.Equals(i.Name, savedSrcName, StringComparison.OrdinalIgnoreCase))
+                        : null;
+
+                    HostCandidateItem firstWithComps = savedMatch
+                        ?? allItems.FirstOrDefault(i => i.IsAssembly && i.HasComponents)
                         ?? allItems.FirstOrDefault(i => i.HasComponents)
                         ?? allItems.FirstOrDefault();
                     initialSrcId = firstWithComps?.ItemId ?? -1;
@@ -144,7 +151,7 @@ namespace HT.PrecastModel.Commands
                 var handler = new CopyComponentsExternalHandler();
                 ExternalEvent extEvent = ExternalEvent.Create(handler);
 
-                var win = new CopyAssemblyComponentsWindow(allItems, initialSrcId, initialPayload, handler, extEvent);
+                var win = new CopyAssemblyComponentsWindow(allItems, initialSrcId, initialPayload, handler, extEvent, doc.Title);
                 if (hwnd != IntPtr.Zero)
                     new WindowInteropHelper(win).Owner = hwnd;
 
